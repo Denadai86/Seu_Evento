@@ -5,11 +5,11 @@
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",
-      "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/**/*.test.mjs\"",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/**/*.test.mjs\"",
     "start": "next start",
     "lint": "eslint",
     "postinstall": "prisma generate",
-      "indexnow": "node scripts/indexnow.mjs"
+    "indexnow": "node scripts/indexnow.mjs"
   },
   "dependencies": {
     "@clerk/localizations": "^4.5.5",
@@ -30,7 +30,7 @@
     "dotenv": "^17.4.2",
     "jose": "^6.2.3",
     "lucide-react": "^1.14.0",
-    "next": "16.2.4",
+    "next": "16.5.3",
     "next-auth": "^5.0.0-beta.31",
     "next-cloudinary": "^6.17.5",
     "qrcode": "^1.5.4",
@@ -57,7 +57,7 @@
     "autoprefixer": "^10.5.0",
     "docx": "9.6.1",
     "eslint": "^9",
-    "eslint-config-next": "16.2.4",
+    "eslint-config-next": "16.5.3",
     "postcss": "^8.5.12",
     "prisma": "7.10.0",
     "tailwindcss": "^3.4.19",

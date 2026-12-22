@@ -7,6 +7,8 @@ import { hash } from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { randomBytes } from "crypto";
 import { MAGIC_TOKEN_TTL_MS } from "@/lib/magicToken";
+import { provisionTenant, isUniqueViolation } from "@/lib/provisionTenant";
+import { validateSubdomain } from "@/lib/subdomain";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 🔐 GUARD: Apenas Super Admin passa
@@ -77,20 +79,26 @@ export async function getTenantsList() {
 export async function createTenantExpress(data: {
   name: string;
   subdomain: string;
-  document?: string;  // Novo
-  phone?: string;     // Novo
+  document?: string;
+  phone?: string;
   adminName: string;
   adminEmail: string;
   adminPass: string;
   planType: "SINGLE_EVENT" | "THREE_EVENTS" | "ANNUAL";
-  eventDate?: string;
+  eventDate?: string; // "AAAA-MM-DD" (campo de data do navegador)
 }) {
   try {
     await requireGodMode();
 
+    // Mesmas regras do cadastro público: formato válido e nada de nomes reservados (admin, api, www…).
+    const sub = validateSubdomain(data.subdomain);
+    if (!sub.ok) return { success: false, error: sub.error };
+
+    const adminEmail = data.adminEmail.toLowerCase().trim();
+
     const [existingSubdomain, existingEmail] = await Promise.all([
-      prisma.tenant.findUnique({ where: { subdomain: data.subdomain } }),
-      prisma.user.findUnique({ where: { email: data.adminEmail } }),
+      prisma.tenant.findUnique({ where: { subdomain: sub.value } }),
+      prisma.user.findUnique({ where: { email: adminEmail } }),
     ]);
 
     // 🔥 Graceful Error Handling: Retorna o erro limpo pro UI
@@ -99,52 +107,28 @@ export async function createTenantExpress(data: {
 
     const hashedPassword = await hash(data.adminPass, 12);
 
-    // Calculando a validade do ambiente
-    let calculatedExpiration: Date | null = null;
-    if (data.planType === "ANNUAL" || data.planType === "THREE_EVENTS") {
-      // Anual e 3 Eventos: 12 meses de acesso
-      const d = new Date();
-      d.setFullYear(d.getFullYear() + 1);
-      calculatedExpiration = d;
-    } else if (data.planType === "SINGLE_EVENT" && data.eventDate) {
-      const d = new Date(data.eventDate);
-      d.setDate(d.getDate() + 7); // Libera o sistema por 7 dias após o evento
-      d.setHours(23, 59, 59, 999);
-      calculatedExpiration = d;
-    }
-
-    // Transação: Garante que Tenant e User sejam criados juntos
+    // Transação: Garante que Tenant e User sejam criados juntos.
+    // Créditos e validade vêm de src/lib/planRules.ts (a mesma regra do cadastro público).
     await prisma.$transaction(async (tx) => {
-      const tenant = await tx.tenant.create({
-        data: {
-          name: data.name,
-          subdomain: data.subdomain.toLowerCase().trim(),
-          document: data.document, // Novo
-          phone: data.phone,       // Novo
-          active: true,
-          planType: data.planType,
-          expiresAt: calculatedExpiration,
-          // Evento Único = 1, 3 Eventos = 3, Anual = ilimitado (null)
-          eventCredits: data.planType === "SINGLE_EVENT" ? 1 : data.planType === "THREE_EVENTS" ? 3 : null,
-        },
-      });
-
-      await tx.user.create({
-        data: {
-          name: data.adminName,
-          email: data.adminEmail.toLowerCase().trim(),
-          password: hashedPassword,
-          role: "ORG_ADMIN",
-          tenantId: tenant.id,
-        },
+      await provisionTenant(tx, {
+        name: data.name,
+        subdomain: sub.value,
+        document: data.document,
+        phone: data.phone,
+        adminName: data.adminName,
+        adminEmail,
+        passwordHash: hashedPassword,
+        planType: data.planType,
+        eventDate: data.eventDate,
       });
     });
 
     revalidatePath("/admin");
     return { success: true };
-
   } catch (error: any) {
     console.error("[CREATE_TENANT_ERROR]", error);
+    // Dois cliques ao mesmo tempo: o banco barra o segundo (restrição única) e a mensagem fica limpa.
+    if (isUniqueViolation(error)) return { success: false, error: "Subdomínio ou e-mail já cadastrados." };
     return { success: false, error: error.message || "Erro interno ao provisionar o cliente." };
   }
 }

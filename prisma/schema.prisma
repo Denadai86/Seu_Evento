@@ -384,3 +384,54 @@ model BingoClaim {
   @@index([eventId, prizeId, status])
   @@map("bingo_claims")
 }
+
+
+// ==========================================
+// CADASTRO PÚBLICO (pedido de contratação)
+// Nasce ao enviar o formulário, ANTES de pagar. Reserva o subdomínio por um tempo. O cliente (Tenant) só é
+// criado quando o webhook do Mercado Pago confirma o pagamento, tudo na mesma transação.
+// ==========================================
+
+enum SignupStatus {
+  PENDING_PAYMENT // aguardando o pagamento (subdomínio reservado até `reservedUntil`)
+  PAID            // pago: Tenant e administrador criados
+  EXPIRED         // não pagou a tempo: subdomínio liberado
+  REFUNDED        // reembolsado (garantia): cliente suspenso
+}
+
+model Signup {
+  id              String       @id @default(cuid())
+  status          SignupStatus @default(PENDING_PAYMENT)
+
+  // O plano e o VALOR vêm do servidor (src/config/plans.ts), nunca do formulário.
+  planType        PlanType
+  amountCents     Int
+
+  orgName         String
+  document        String?      // CPF ou CNPJ (só números)
+  phone           String?
+  adminName       String
+  adminEmail      String
+  eventDate       DateTime?    // data prevista do evento (Evento Único)
+  acceptedTermsAt DateTime     // aceite dos Termos e da garantia (prova)
+
+  subdomain       String
+  // Mesmo truque do BingoClaim.activeKey: preenchido (= subdomain) enquanto o pedido está PENDENTE ou PAGO e
+  // NULL quando expira. O UNIQUE impede, no banco, dois pedidos ativos para o mesmo endereço.
+  subdomainKey    String?      @unique
+  reservedUntil   DateTime
+
+  // Mercado Pago
+  mpPreferenceId  String?
+  mpPaymentId     String?      @unique // idempotência: o mesmo pagamento nunca cria dois clientes
+
+  tenantId        String?      @unique // preenchido quando pago
+  paidAt          DateTime?
+
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([status, reservedUntil])
+  @@index([adminEmail])
+  @@map("signups")
+}

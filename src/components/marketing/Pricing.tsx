@@ -61,9 +61,7 @@ export default function Pricing() {
               </ul>
 
               <a
-                href={whatsappLink(`Olá! Tenho interesse no plano "${plan.name}" do Seu Evento.`)}
-                target="_blank"
-                rel="noopener noreferrer"
+                href={`/cadastro?plano=${plan.id}`}
                 className={`mt-8 block w-full text-center py-4 rounded-xl font-bold transition ${
                   plan.featured
                     ? "bg-orange-500 hover:bg-orange-600"
@@ -72,13 +70,21 @@ export default function Pricing() {
               >
                 {plan.cta}
               </a>
+
+              <a
+                href={whatsappLink(`Olá! Tenho uma dúvida sobre o plano "${plan.name}" do Seu Evento.`)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-3 block text-center text-sm text-zinc-500 hover:text-zinc-300 transition"
+              >
+                Tirar dúvidas no WhatsApp
+              </a>
             </div>
           ))}
         </div>
 
         <p className="mt-10 text-center text-sm text-zinc-500">
-          A contratação é feita pelo WhatsApp: você escolhe o plano, combina o pagamento
-          e liberamos o seu acesso depois da confirmação.
+          Contratação online, por Pix ou cartão, pelo Mercado Pago. Garantia de 7 dias com devolução integral.
         </p>
 
       </div>
