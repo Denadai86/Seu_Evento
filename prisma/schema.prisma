@@ -23,6 +23,12 @@ enum PrizeType {
   FULL_HOUSE
 }
 
+// Como as pedras da rodada são sorteadas
+enum DrawMode {
+  DIGITAL // o sistema sorteia
+  MANUAL  // globo físico: o locutor digita a pedra que saiu
+}
+
 enum PaymentMethod {
   PIX
   CASH
@@ -104,6 +110,9 @@ model Event {
   showBoard         Boolean  @default(true)
   // Rodízio de patrocinadores: nº total de pedras sorteadas no evento (NÃO zera ao trocar de rodada)
   sponsorCursor     Int      @default(0)
+  // Versão da mesa: sobe a CADA mudança (pedra, desfazer, reset, troca de modo ou de rodada). Trava otimista:
+  // quem tenta gravar com uma versão antiga não grava. Nunca volta atrás (o sponsorCursor volta ao desfazer).
+  tableVersion      Int      @default(0)
   ticketPrice       Float    @default(10.00)
   // Preço da CARTELA CHEIA (centavos). null = ainda não definido (não dá para gerar/vender cartela cheia).
   fullHousePrice    Float?
@@ -224,6 +233,8 @@ model Prize {
   prizeName   String
   order       Int
   isCompleted Boolean   @default(false)
+  // Sorteio digital ou globo manual. Trava na primeira pedra da rodada.
+  drawMode    DrawMode  @default(DIGITAL)
   winnerId    String?
   
   sponsorId   String?

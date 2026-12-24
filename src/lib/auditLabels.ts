@@ -3,6 +3,8 @@
 // Catálogo do log de auditoria: nome de cada ação, categoria e a frase em português que a descreve.
 // Função pura (sem banco), com testes. As ações são gravadas por logAudit() em src/lib/audit.ts.
 
+import { DRAW_MODE_LABEL, ballLabel, isDrawMode } from "./drawRules.ts";
+
 export type AuditCategory = "DINHEIRO" | "CARTELAS" | "SORTEIO" | "EQUIPE" | "EVENTO";
 
 export const CATEGORY_LABEL: Record<AuditCategory, string> = {
@@ -36,6 +38,8 @@ export const AUDIT_ACTIONS: Record<string, { label: string; category: AuditCateg
   BINGO_DECISION_REOPENED: { label: "Decisão do bingo reaberta", category: "SORTEIO", sensitive: true },
   BINGO_FALSE_ALARM: { label: "Falso alarme", category: "SORTEIO", sensitive: true },
   ROUND_COMPLETED: { label: "Rodada encerrada", category: "SORTEIO" },
+  DRAW_MODE_CHANGED: { label: "Modo do sorteio alterado", category: "SORTEIO" },
+  BALL_UNDONE: { label: "Pedra desfeita", category: "SORTEIO", sensitive: true },
   GAME_RESET: { label: "Globo zerado", category: "SORTEIO", sensitive: true },
   STAFF_PERMISSIONS_CHANGED: { label: "Permissões alteradas", category: "EQUIPE", sensitive: true },
   PIN_RESET: { label: "PIN redefinido", category: "EQUIPE", sensitive: true },
@@ -155,8 +159,18 @@ export function describeAudit(action: string, md: Record<string, any> | null | u
       return "Reabriu a decisão do bingo: os avisos voltaram para a fila";
     case "BINGO_FALSE_ALARM":
       return `Limpou um aviso de bingo (falso alarme)${m.card ? `: cartela ${m.card}` : ""}`;
-    case "ROUND_COMPLETED":
-      return `Encerrou a rodada do prêmio "${m.prizeName}"`;
+    case "ROUND_COMPLETED": {
+      // registros antigos não têm o modo nem as pedras
+      const balls = (Array.isArray(m.balls) ? m.balls : []) as number[];
+      const mode = isDrawMode(m.drawMode) ? ` (${DRAW_MODE_LABEL[m.drawMode].toLowerCase()})` : "";
+      return `Encerrou a rodada do prêmio "${m.prizeName}"${mode}${balls.length ? ` — ${plural(balls.length, "pedra", "pedras")}, na ordem: ${balls.join(", ")}` : ""}`;
+    }
+    case "DRAW_MODE_CHANGED":
+      return `Mudou o sorteio da rodada "${m.prizeName}" para ${isDrawMode(m.to) ? DRAW_MODE_LABEL[m.to].toLowerCase() : "?"}`;
+    case "BALL_UNDONE": {
+      const cards = (Array.isArray(m.discardedCards) ? m.discardedCards : []) as string[];
+      return `Desfez a pedra ${m.ball ? ballLabel(n(m.ball)) : "?"}${m.position ? ` (era a ${m.position}ª)` : ""}, digitada no globo manual${cards.length ? `; saiu da fila o aviso de: ${cards.join(", ")}` : ""}`;
+    }
     case "GAME_RESET":
       return "Zerou o globo (reset das pedras sorteadas)";
     case "EVENT_CLOSED":

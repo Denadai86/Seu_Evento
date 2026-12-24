@@ -32,6 +32,8 @@ export default function ProjectorView({ eventId, eventName, initialDrawn, sponso
   );
   // ✅ FIX 2: estado de animação que dispara keyframe ao sortear número novo
   const [ballKey, setBallKey] = useState(0);
+  // Quantas pedras já apareceram: se DIMINUIU, o locutor desfez uma (globo manual) e a anterior volta sem animação.
+  const countRef = useRef<number>(initialDrawn?.length ?? 0);
 
   const { data, mutate } = useSWR(`/api/bingo/state?eventId=${eventId}`, fetcher, {
     refreshInterval: 1500,
@@ -52,16 +54,19 @@ export default function ProjectorView({ eventId, eventName, initialDrawn, sponso
   // e dispara animação incrementando a key da bola (força remount + CSS animation)
   useEffect(() => {
     const latest = data?.latest;
+    const count = data?.drawnNumbers?.length ?? 0;
+    const undone = count > 0 && count < countRef.current;
+    countRef.current = count;
     if (latest && latest !== latestRef.current) {
       latestRef.current = latest;
       setDisplayNumber(latest);
-      setBallKey((k) => k + 1); // ← remonta a bola → dispara @keyframes ballRoll
+      if (!undone) setBallKey((k) => k + 1); // ← remonta a bola → dispara @keyframes ballRoll
     } else if (!latest && latestRef.current !== null) {
       // mesa zerada (reset ou fim de rodada): limpa a bola em vez de deixar a última pedra na tela
       latestRef.current = null;
       setDisplayNumber(null);
     }
-  }, [data?.latest]);
+  }, [data?.latest, data?.drawnNumbers?.length]);
 
   // 📡 Locutor no mesmo navegador: atualiza NA HORA (sem esperar o polling de 1,5 s).
   // O polling segue valendo como reserva se o telão estiver em outro aparelho.
@@ -169,6 +174,7 @@ export default function ProjectorView({ eventId, eventName, initialDrawn, sponso
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-widest text-violet-400 mb-0.5">
                     Rodada da Vez • {currentPrize.name}
+                    {currentPrize.drawMode === "MANUAL" && " • Globo manual"}
                   </p>
                   <p className="text-violet-200 font-black text-xl">
                     {currentPrize.prizeName}

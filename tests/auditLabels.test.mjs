@@ -1,3 +1,4 @@
+//tests/auditLabels.test.mjs
 // Testes do catálogo do log de auditoria. Rodar:  pnpm test
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -168,4 +169,15 @@ test("descartar aviso e reabrir decisão são ações sensíveis e descritas", (
 
 test("aviso de bingo mostra em qual pedra a cartela fechou", () => {
   assert.match(describeAudit("BINGO_ALERT", { card: "AB12CD", winnerName: "Maria", fiscal: "Paulo", closedAtDraw: 41 }, who), /fechou na pedra 41/);
+});
+
+test("globo manual: pedra desfeita mostra a pedra, a posição e os avisos que caíram", () => {
+  const t = describeAudit("BALL_UNDONE", { ball: 43, position: 12, discardedCards: ["AB12CD"] }, who);
+  assert.match(t, /N 43/); assert.match(t, /12ª/); assert.match(t, /AB12CD/);
+  assert.equal(AUDIT_ACTIONS.BALL_UNDONE.sensitive, true);
+});
+
+test("rodada encerrada guarda o modo e a ordem das pedras; registro antigo continua legível", () => {
+  assert.match(describeAudit("ROUND_COMPLETED", { prizeName: "1ª", drawMode: "MANUAL", balls: [43, 7] }, who), /globo manual.*2 pedras, na ordem: 43, 7/);
+  assert.equal(describeAudit("ROUND_COMPLETED", { prizeName: "1ª" }, who), 'Encerrou a rodada do prêmio "1ª"');
 });

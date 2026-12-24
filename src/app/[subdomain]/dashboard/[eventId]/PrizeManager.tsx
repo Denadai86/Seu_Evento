@@ -2,7 +2,8 @@
 "use client";
 
 import { useState, useTransition, useEffect } from "react";
-import { createPrize, deletePrize, updatePrizeOrders } from "@/actions/prize";
+import { createPrize, deletePrize, updatePrizeDrawMode, updatePrizeOrders } from "@/actions/prize";
+import { DRAW_MODE_LABEL, type DrawMode } from "@/lib/drawRules";
 import { Plus, Trash2, Medal, Trophy, GripVertical, Star } from "lucide-react";
 import { useRouter } from "next/navigation";
 
@@ -32,10 +33,12 @@ interface Prize {
   type: "QUINA" | "FULL_HOUSE";
   order: number;
   sponsorId?: string | null;
+  drawMode?: DrawMode;
+  isCompleted?: boolean;
 }
 
 // 🧩 Sub-componente: O Item Arrastável (Com Patrocinador)
-function SortablePrizeItem({ prize, index, onDelete, isPending, sponsors = [] }: any) {
+function SortablePrizeItem({ prize, index, onDelete, onChangeMode, isPending, sponsors = [] }: any) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: prize.id });
 
   const style = {
@@ -79,6 +82,21 @@ function SortablePrizeItem({ prize, index, onDelete, isPending, sponsors = [] }:
         )}
       </div>
 
+      {prize.isCompleted ? (
+        <span className="shrink-0 text-[11px] font-bold text-slate-500">Encerrada</span>
+      ) : (
+        <select
+          aria-label={`Sorteio da rodada ${prize.prizeName}`}
+          value={prize.drawMode ?? "DIGITAL"}
+          onChange={(e) => onChangeMode(prize.id, e.target.value as DrawMode)}
+          disabled={isPending}
+          className="shrink-0 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-200 text-xs font-bold focus:ring-2 focus:ring-violet-500 disabled:opacity-50"
+        >
+          <option value="DIGITAL">{DRAW_MODE_LABEL.DIGITAL}</option>
+          <option value="MANUAL">{DRAW_MODE_LABEL.MANUAL}</option>
+        </select>
+      )}
+
       <button 
         onClick={() => onDelete(prize.id)}
         disabled={isPending}
@@ -100,6 +118,7 @@ export default function PrizeManager({ eventId, initialPrizes = [], sponsors = [
   const [prizeName, setPrizeName] = useState("");
   const [type, setType] = useState<"QUINA" | "FULL_HOUSE">("QUINA");
   const [sponsorId, setSponsorId] = useState("");
+  const [drawMode, setDrawMode] = useState<DrawMode>("DIGITAL");
 
   useEffect(() => {
     // 🔥 BLINDAGEM MÁXIMA ANTI-ERRO:
@@ -128,7 +147,11 @@ export default function PrizeManager({ eventId, initialPrizes = [], sponsors = [
 
       startTransition(async () => {
         const orderedIds = newOrderedPrizes.map(p => p.id);
-        await updatePrizeOrders(orderedIds);
+        const res = await updatePrizeOrders(orderedIds);
+        if (!res.success) {
+          setPrizes(prizes); // volta à ordem que está gravada
+          alert(res.error);
+        }
         router.refresh();
       });
     }
@@ -140,7 +163,7 @@ export default function PrizeManager({ eventId, initialPrizes = [], sponsors = [
 
     startTransition(async () => {
       const nextOrder = prizes.length > 0 ? Math.max(...prizes.map(p => p.order)) + 1 : 1;
-      await createPrize(eventId, name, type, prizeName, nextOrder, sponsorId || null);
+      await createPrize(eventId, name, type, prizeName, nextOrder, sponsorId || null, drawMode); // o modo fica escolhido para a próxima rodada
       setName("");
       setPrizeName("");
       setType("QUINA");
@@ -152,7 +175,17 @@ export default function PrizeManager({ eventId, initialPrizes = [], sponsors = [
   const handleDelete = (id: string) => {
     if (!confirm("Remover esta rodada?")) return;
     startTransition(async () => {
-      await deletePrize(id);
+      const res = await deletePrize(id);
+      if (!res.success) alert(res.error);
+      router.refresh();
+    });
+  };
+
+  const handleChangeMode = (id: string, mode: DrawMode) => {
+    startTransition(async () => {
+      const res = await updatePrizeDrawMode(id, mode);
+      if (res.success) setPrizes((list) => list.map((p) => (p.id === id ? { ...p, drawMode: mode } : p)));
+      else alert(res.error);
       router.refresh();
     });
   };
@@ -187,11 +220,20 @@ export default function PrizeManager({ eventId, initialPrizes = [], sponsors = [
           </select>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <select
+            aria-label="Sorteio da rodada"
+            value={drawMode}
+            onChange={(e) => setDrawMode(e.target.value as DrawMode)}
+            className="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white text-sm focus:ring-2 focus:ring-violet-500"
+          >
+            <option value="DIGITAL">Sorteio digital</option>
+            <option value="MANUAL">Globo manual</option>
+          </select>
           <select 
             value={sponsorId} 
             onChange={e => setSponsorId(e.target.value)}
-            className="flex-1 bg-slate-900 border border-emerald-900/50 rounded-xl px-3 py-2 text-emerald-400 font-bold text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
+            className="flex-1 min-w-0 bg-slate-900 border border-emerald-900/50 rounded-xl px-3 py-2 text-emerald-400 font-bold text-sm focus:ring-2 focus:ring-emerald-500 outline-none"
           >
             <option value="">Custeado pela Casa (Sem Patrocínio)</option>
             {sponsors.map((s: any) => (
@@ -219,6 +261,7 @@ export default function PrizeManager({ eventId, initialPrizes = [], sponsors = [
                     prize={prize} 
                     index={index} 
                     onDelete={handleDelete} 
+                    onChangeMode={handleChangeMode}
                     isPending={isPending}
                     sponsors={sponsors}
                   />

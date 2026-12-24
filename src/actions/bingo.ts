@@ -6,8 +6,9 @@ import prisma from "@/lib/prisma";
 import { requireTenant, requireEventAdmin, requireEventCapability } from "@/lib/requireTenant";
 import { auth } from "@/lib/auth";
 import { secureInt, securePick } from "@/lib/random";
-import { evaluateCard, closingDrawIndex } from "@/lib/bingoRules";
+import { evaluateCard, closingDrawIndex, type BingoMatrix } from "@/lib/bingoRules";
 import { joinNames, validateSelection } from "@/lib/bingoClaims";
+import { TOTAL_BALLS, checkTypedBall, claimsBrokenByUndo, isDrawMode, type BallCheck, type DrawMode } from "@/lib/drawRules";
 import { logAudit, logUnpaidCardCheck, buildAuditData } from "@/lib/audit";
 import { cardCanWin, CARD_TYPE_LABEL, type CardType } from "@/lib/cardPricing";
 import { SPONSOR_SELECT, sponsorOrderBy, resolveSponsorSlots } from "@/lib/sponsorRotation";
@@ -106,85 +107,242 @@ export async function generateBatchCards(eventId: string, quantity: number, type
 // SORTEIO SEGURO (CONDIÇÃO DE CORRIDA RESOLVIDA VIA RAW QUERY)
 // ─────────────────────────────────────────────────────────────────────────────
 
-export async function drawNextNumber(eventId: string) {
-  const { tenantId } = await requireEventCapability(eventId, "canOperate");
+/**
+ * Coloca UMA pedra na mesa. É o mesmo caminho para o sorteio digital e para o globo manual: assim telão, fiscal,
+ * fila de ganhadores e relatório do patrocinador funcionam igual nos dois modos.
+ */
+async function placeBall(
+  eventId: string,
+  tenantId: string,
+  mode: DrawMode,
+  chooseBall: (drawn: number[]) => BallCheck
+) {
+  // 🔒 COMPARE-AND-SWAP: a tableVersion sobe a CADA mudança da mesa. Se duas abas agem ao mesmo tempo, só um
+  // update passa (count === 1); o outro relê o estado e tenta de novo — nunca repete pedra.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const event = await prisma.event.findFirst({
+      where: { id: eventId, tenantId },
+      select: {
+        drawnNumbers: true,
+        sponsorCursor: true,
+        tableVersion: true,
+        bingoConfirmed: true,
+        prizes: { where: { isCompleted: false }, orderBy: { order: "asc" }, take: 1, select: { drawMode: true } },
+      },
+    });
+    if (!event) return { error: "Evento não encontrado." };
 
-  try {
-    // 🔒 COMPARE-AND-SWAP: o sponsorCursor sobe a CADA pedra, então serve de "versão" da linha.
-    // Se dois cliques (ou duas abas) sorteiam ao mesmo tempo, só um update passa
-    // (count === 1); o outro relê o estado e sorteia de novo — nunca repete pedra.
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const event = await prisma.event.findFirst({
-        where: { id: eventId, tenantId },
-        select: { drawnNumbers: true, sponsorCursor: true },
-      });
-
-      if (!event) throw new Error("Evento não encontrado.");
-
-      const drawnNumbers: number[] = event.drawnNumbers as number[];
-      if (drawnNumbers.length >= 75) return { error: "Todas as pedras já foram sorteadas!" };
-
-      const available = Array.from({ length: 75 }, (_, i) => i + 1).filter(
-        (n) => !drawnNumbers.includes(n)
-      );
-      const nextNumber = securePick(available);
-
-      // Patrocinadores ANTES do update: a pedra deste sorteio é a de número (cursor + 1).
-      const sponsors = await prisma.sponsor.findMany({
-        where: { eventId },
-        orderBy: sponsorOrderBy(),
-        select: SPONSOR_SELECT,
-      });
-      const { currentSponsor, nextSponsor } = resolveSponsorSlots(
-        sponsors,
-        event.sponsorCursor + 1,
-        true
-      );
-
-      // Pedra e cursor de patrocinadores avançam no MESMO update (atômico).
-      const swapped = await prisma.event.updateMany({
-        where: { id: eventId, tenantId, sponsorCursor: event.sponsorCursor },
-        data: {
-          drawnNumbers: { push: nextNumber },
-          sponsorCursor: { increment: 1 },
-        },
-      });
-
-      if (swapped.count === 0) continue; // alguém sorteou no meio: relê e tenta de novo
-
-      // 📊 Registro de exposição (base do relatório do patrocinador).
-      // Best-effort: se falhar, o SORTEIO NÃO PODE parar — só registramos o erro.
-      if (currentSponsor) {
-        try {
-          await prisma.sponsorExposure.create({
-            data: {
-              eventId,
-              sponsorId: currentSponsor.id,
-              sponsorName: currentSponsor.name,
-              ballNumber: nextNumber,
-              sequence: event.sponsorCursor + 1,
-            },
-          });
-        } catch (logError) {
-          console.error("[EXPOSURE_LOG_ERROR]", logError);
-        }
-      }
-
+    const round = event.prizes[0];
+    if (!round) return { error: "Não há rodada ativa para sortear." };
+    if (round.drawMode !== mode) {
       return {
-        success: true,
-        drawnNumbers: [...drawnNumbers, nextNumber],
-        latest: nextNumber,
-        currentSponsor,
-        nextSponsor,
+        error:
+          round.drawMode === "MANUAL"
+            ? "Esta rodada é no globo manual: digite a pedra que saiu."
+            : "Esta rodada é digital: use o botão Sortear Pedra.",
       };
     }
+    if (event.bingoConfirmed) {
+      return { error: "O ganhador já está no telão. Encerre a rodada ou reabra a decisão antes de continuar." };
+    }
 
-    return { error: "Sorteio simultâneo detectado. Tente novamente." };
+    const drawnNumbers = event.drawnNumbers;
+    if (drawnNumbers.length >= TOTAL_BALLS) return { error: "Todas as pedras já foram sorteadas!" };
+
+    const chosen = chooseBall(drawnNumbers);
+    if (!chosen.ok) return { error: chosen.error };
+    const ball = chosen.ball;
+
+    // Patrocinadores ANTES do update: a pedra deste sorteio é a de número (cursor + 1).
+    const sponsors = await prisma.sponsor.findMany({
+      where: { eventId },
+      orderBy: sponsorOrderBy(),
+      select: SPONSOR_SELECT,
+    });
+    const { currentSponsor, nextSponsor } = resolveSponsorSlots(sponsors, event.sponsorCursor + 1, true);
+
+    // Pedra, cursor de patrocinadores e versão avançam no MESMO update (atômico).
+    const swapped = await prisma.event.updateMany({
+      where: { id: eventId, tenantId, tableVersion: event.tableVersion },
+      data: {
+        drawnNumbers: { push: ball },
+        sponsorCursor: { increment: 1 },
+        tableVersion: { increment: 1 },
+      },
+    });
+
+    if (swapped.count === 0) continue; // a mesa mudou no meio: relê e tenta de novo
+
+    // 📊 Registro de exposição (base do relatório do patrocinador).
+    // Best-effort: se falhar, o SORTEIO NÃO PODE parar — só registramos o erro.
+    if (currentSponsor) {
+      try {
+        await prisma.sponsorExposure.create({
+          data: {
+            eventId,
+            sponsorId: currentSponsor.id,
+            sponsorName: currentSponsor.name,
+            ballNumber: ball,
+            sequence: event.sponsorCursor + 1,
+          },
+        });
+      } catch (logError) {
+        console.error("[EXPOSURE_LOG_ERROR]", logError);
+      }
+    }
+
+    return {
+      success: true as const,
+      drawnNumbers: [...drawnNumbers, ball],
+      latest: ball,
+      currentSponsor,
+      nextSponsor,
+    };
+  }
+
+  return { error: "Sorteio simultâneo detectado. Tente novamente." };
+}
+
+/** SORTEIO DIGITAL: o sistema escolhe a pedra. */
+export async function drawNextNumber(eventId: string) {
+  const { tenantId } = await requireEventCapability(eventId, "canOperate");
+  try {
+    return await placeBall(eventId, tenantId, "DIGITAL", (drawn) => {
+      const available = Array.from({ length: TOTAL_BALLS }, (_, i) => i + 1).filter((n) => !drawn.includes(n));
+      return { ok: true, ball: securePick(available) };
+    });
   } catch (error: any) {
     console.error("[DRAW_NUMBER_ERROR]", error);
     return { error: "Erro ao sortear o número. Tente novamente." };
   }
 }
+
+/** GLOBO MANUAL: a pedra saiu do globo físico e o locutor informa o número. */
+export async function registerManualBall(eventId: string, typed: number) {
+  const { tenantId } = await requireEventCapability(eventId, "canOperate");
+  try {
+    return await placeBall(eventId, tenantId, "MANUAL", (drawn) => checkTypedBall(typed, drawn));
+  } catch (error: any) {
+    console.error("[MANUAL_BALL_ERROR]", error);
+    return { error: "Erro ao registrar a pedra. Confira se ela apareceu na grade antes de tentar de novo." };
+  }
+}
+
+/**
+ * Desfaz a ÚLTIMA pedra digitada (o locutor errou o número). Só existe no GLOBO MANUAL: no digital, desfazer
+ * permitiria "sortear de novo" até sair a pedra desejada.
+ * `expectedBall` é a pedra que o locutor viu na tela: um clique repetido não desfaz duas.
+ */
+export async function undoLastBall(eventId: string, expectedBall: number) {
+  try {
+    const { tenantId } = await requireEventCapability(eventId, "canOperate");
+    const session = await auth();
+
+    const result = await prisma.$transaction(async (tx) => {
+      const ev = await tx.event.findFirst({
+        where: { id: eventId, tenantId },
+        select: {
+          drawnNumbers: true,
+          sponsorCursor: true,
+          tableVersion: true,
+          bingoConfirmed: true,
+          prizes: { where: { isCompleted: false }, orderBy: { order: "asc" }, take: 1, select: { id: true, drawMode: true } },
+        },
+      });
+      if (!ev) throw new Error("Evento inválido ou acesso negado.");
+      const round = ev.prizes[0];
+      if (!round || round.drawMode !== "MANUAL") throw new Error("Só dá para desfazer pedra em rodada de globo manual.");
+      if (ev.bingoConfirmed) throw new Error("O ganhador já está no telão. Reabra a decisão antes de desfazer a pedra.");
+
+      const position = ev.drawnNumbers.length;
+      const removed = ev.drawnNumbers[position - 1];
+      if (removed === undefined) throw new Error("Nenhuma pedra para desfazer.");
+      if (removed !== expectedBall) throw new Error("A última pedra já mudou. Confira a grade e tente de novo.");
+
+      const remaining = ev.drawnNumbers.slice(0, -1);
+      const cursor = Math.max(0, ev.sponsorCursor - 1); // a pedra corrigida volta para o MESMO patrocinador
+
+      const swapped = await tx.event.updateMany({
+        where: { id: eventId, tenantId, tableVersion: ev.tableVersion },
+        data: { drawnNumbers: { set: remaining }, sponsorCursor: cursor, tableVersion: { increment: 1 } },
+      });
+      if (swapped.count !== 1) throw new Error("A mesa mudou enquanto você desfazia. Confira a grade e tente de novo.");
+
+      // A pedra errada não conta como exposição do patrocinador.
+      await tx.sponsorExposure.deleteMany({ where: { eventId, sequence: ev.sponsorCursor, ballNumber: removed } });
+
+      // Avisos de bingo que só fecharam por causa da pedra errada saem da fila (o fiscal pode avisar de novo).
+      const pending = await tx.bingoClaim.findMany({
+        where: { eventId, prizeId: round.id, status: "PENDING" },
+        select: { id: true, cardShortId: true, closedAtDraw: true },
+      });
+      const broken = claimsBrokenByUndo(pending, remaining.length);
+      if (broken.length > 0) {
+        await tx.bingoClaim.updateMany({
+          where: { id: { in: broken.map((c) => c.id) }, status: "PENDING" },
+          data: { status: "DISCARDED", activeKey: null, decidedById: session?.user?.id ?? null, decidedAt: new Date() },
+        });
+      }
+
+      await tx.auditLog.create({
+        data: await buildAuditData({
+          action: "BALL_UNDONE",
+          eventId,
+          tenantId,
+          metadata: { ball: removed, position, discardedCards: broken.map((c) => c.cardShortId) },
+        }),
+      });
+
+      const sponsors = await tx.sponsor.findMany({ where: { eventId }, orderBy: sponsorOrderBy(), select: SPONSOR_SELECT });
+      return { drawnNumbers: remaining, discarded: broken.length, ...resolveSponsorSlots(sponsors, cursor, remaining.length > 0) };
+    });
+
+    return { success: true as const, ...result };
+  } catch (error: any) {
+    return { success: false as const, error: (error?.message as string) ?? "Não foi possível desfazer a pedra." };
+  }
+}
+
+/** Troca o modo da RODADA ATUAL (digital ou globo). Só antes da primeira pedra. */
+export async function setRoundDrawMode(eventId: string, prizeId: string, mode: DrawMode) {
+  try {
+    const { tenantId } = await requireEventCapability(eventId, "canOperate");
+    if (!isDrawMode(mode)) return { success: false as const, error: "Modo de sorteio inválido." };
+
+    await prisma.$transaction(async (tx) => {
+      // Sobe a versão ANTES de conferir: uma pedra sendo sorteada neste instante perde a vez e relê o modo novo.
+      const locked = await tx.event.updateMany({
+        where: { id: eventId, tenantId, drawnNumbers: { isEmpty: true } },
+        data: { tableVersion: { increment: 1 } },
+      });
+      if (locked.count !== 1) throw new Error("A rodada já começou: o modo do sorteio travou na primeira pedra.");
+
+      const round = await tx.prize.findFirst({
+        where: { eventId, isCompleted: false },
+        orderBy: { order: "asc" },
+        select: { id: true, prizeName: true, drawMode: true },
+      });
+      if (!round || round.id !== prizeId) throw new Error("A rodada ativa mudou. Confira a tela e tente de novo.");
+      if (round.drawMode === mode) return;
+
+      await tx.prize.update({ where: { id: round.id }, data: { drawMode: mode } });
+      await tx.auditLog.create({
+        data: await buildAuditData({
+          action: "DRAW_MODE_CHANGED",
+          eventId,
+          tenantId,
+          metadata: { prizeName: round.prizeName, from: round.drawMode, to: mode },
+        }),
+      });
+    });
+
+    revalidatePath("/", "layout");
+    return { success: true as const };
+  } catch (error: any) {
+    return { success: false as const, error: (error?.message as string) ?? "Não foi possível trocar o modo." };
+  }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // GERENCIAMENTO DA MESA
 // ─────────────────────────────────────────────────────────────────────────────
@@ -196,6 +354,7 @@ export async function resetGame(eventId: string) {
     // Zera também um alerta/celebração pendente: senão o telão ficava "em festa" com a grade vazia.
     data: {
       drawnNumbers: [],
+      tableVersion: { increment: 1 },
       pendingWinnerCard: null,
       pendingWinnerName: null,
       bingoConfirmed: false,
@@ -431,11 +590,14 @@ export async function releaseWinners(eventId: string, claimIds: string[]) {
     const now = new Date();
 
     const result = await prisma.$transaction(async (tx) => {
-      const ev = await tx.event.findFirst({ where: { id: eventId, tenantId }, select: { bingoConfirmed: true } });
+      const ev = await tx.event.findFirst({
+        where: { id: eventId, tenantId },
+        select: { bingoConfirmed: true, drawnNumbers: true, tableVersion: true },
+      });
       if (!ev) throw new Error("Evento inválido ou acesso negado.");
       if (ev.bingoConfirmed) return { already: true as const };
 
-      const prize = await tx.prize.findFirst({ where: { eventId, isCompleted: false }, orderBy: { order: "asc" }, select: { id: true } });
+      const prize = await tx.prize.findFirst({ where: { eventId, isCompleted: false }, orderBy: { order: "asc" }, select: { id: true, type: true } });
       if (!prize) throw new Error("Não há rodada ativa.");
 
       const pending = await tx.bingoClaim.findMany({
@@ -444,6 +606,33 @@ export async function releaseWinners(eventId: string, claimIds: string[]) {
       });
       const sel = validateSelection(pending.map((p) => p.id), claimIds ?? []);
       if (!sel.ok) throw new Error(sel.error);
+
+      // 🛡️ Confere DE NOVO com as pedras de agora: no globo manual uma pedra digitada errada pode ter sido
+      // desfeita depois que o fiscal conferiu a cartela.
+      const chosenCards = await tx.card.findMany({
+        where: { eventId, shortId: { in: pending.filter((p) => sel.chosen.includes(p.id)).map((p) => p.cardShortId) } },
+        select: { shortId: true, matrix: true },
+      });
+      const notClosed = chosenCards.filter(
+        (c) => closingDrawIndex(c.matrix as unknown as BingoMatrix, ev.drawnNumbers, prize.type) === null
+      );
+      if (notClosed.length > 0) {
+        throw new Error(`Com as pedras atuais, a cartela ${notClosed.map((c) => c.shortId).join(", ")} não fecha mais. Descarte o aviso.`);
+      }
+
+      const winners = pending.filter((p) => sel.chosen.includes(p.id));
+      const flipped = await tx.event.updateMany({
+        where: { id: eventId, tenantId, bingoConfirmed: false, tableVersion: ev.tableVersion },
+        data: {
+          tableVersion: { increment: 1 },
+          bingoConfirmed: true,
+          bingoConfirmedAt: now,
+          // O telão e a mesa leem estes dois campos; para vários ganhadores eles trazem todos.
+          pendingWinnerCard: winners.map((w) => w.cardShortId).join(", "),
+          pendingWinnerName: joinNames(winners.map((w) => w.claimantName)),
+        },
+      });
+      if (flipped.count !== 1) throw new Error("A mesa mudou enquanto você decidia. Confira a tela e tente de novo.");
 
       const won = await tx.bingoClaim.updateMany({
         where: { id: { in: sel.chosen }, eventId, prizeId: prize.id, status: "PENDING" },
@@ -457,19 +646,6 @@ export async function releaseWinners(eventId: string, claimIds: string[]) {
           data: { status: "YIELDED", decidedById: session?.user?.id ?? null, decidedAt: now },
         });
       }
-
-      const winners = pending.filter((p) => sel.chosen.includes(p.id));
-      const flipped = await tx.event.updateMany({
-        where: { id: eventId, tenantId, bingoConfirmed: false },
-        data: {
-          bingoConfirmed: true,
-          bingoConfirmedAt: now,
-          // O telão e a mesa leem estes dois campos; para vários ganhadores eles trazem todos.
-          pendingWinnerCard: winners.map((w) => w.cardShortId).join(", "),
-          pendingWinnerName: joinNames(winners.map((w) => w.claimantName)),
-        },
-      });
-      if (flipped.count !== 1) throw new Error("A rodada já foi decidida.");
 
       await tx.auditLog.create({
         data: await buildAuditData({
@@ -583,11 +759,17 @@ export async function completeCurrentPrizeAndNext(eventId: string, currentPrizeI
   // 🔒 Só UMA chamada encerra a rodada: o `where` exige o prêmio ainda aberto. Um segundo clique (ou outro aparelho)
   // encontra count = 0 e não zera as pedras da rodada seguinte por engano.
   const closedNow = await prisma.$transaction(async (tx) => {
+    // As pedras somem da mesa ao encerrar: a sequência vai para a auditoria (para conferir com o globo, se contestarem).
+    const table = await tx.event.update({
+      where: { id: eventId },
+      data: { tableVersion: { increment: 1 } },
+      select: { drawnNumbers: true },
+    });
     const closed = await tx.prize.updateMany({
       where: { id: currentPrizeId, eventId, isCompleted: false },
       data: { isCompleted: true },
     });
-    if (closed.count !== 1) return false;
+    if (closed.count !== 1) return null;
     await tx.event.update({
       where: { id: eventId },
       data: {
@@ -598,7 +780,7 @@ export async function completeCurrentPrizeAndNext(eventId: string, currentPrizeI
         bingoConfirmedAt: null,
       },
     });
-    return true;
+    return table.drawnNumbers;
   });
 
   if (!closedNow) {
@@ -606,7 +788,7 @@ export async function completeCurrentPrizeAndNext(eventId: string, currentPrizeI
     return { success: true, alreadyCompleted: true }; // já estava encerrada: nada a fazer, sem registro repetido
   }
 
-  await logAudit({ tenantId, action: "ROUND_COMPLETED", eventId, metadata: { prizeName: prize.prizeName, prizeType: prize.type } });
+  await logAudit({ tenantId, action: "ROUND_COMPLETED", eventId, metadata: { prizeName: prize.prizeName, prizeType: prize.type, drawMode: prize.drawMode, balls: closedNow } });
 
   revalidatePath("/", "layout");
   return { success: true };

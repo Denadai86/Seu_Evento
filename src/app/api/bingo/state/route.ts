@@ -43,6 +43,7 @@ export async function GET(request: Request) {
             type: true,
             prizeName: true,
             order: true,
+            drawMode: true,
             sponsor: { select: SPONSOR_SELECT },
           },
         },

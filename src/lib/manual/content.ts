@@ -196,12 +196,13 @@ export const TOPICS: Topic[] = [
     icon: "mic",
     roles: ["palco", "admin"],
     featured: true,
-    keywords: ["sorteio", "sortear", "telao", "locutor", "palco", "pedra", "rodada", "patrocinador", "reset", "bola", "projetor"],
+    keywords: ["sorteio", "sortear", "telao", "locutor", "palco", "pedra", "rodada", "patrocinador", "reset", "bola", "projetor", "globo", "manual", "digitar"],
     steps: [
       "Abra a Mesa do Locutor e o Telão (no projetor ou na TV).",
       "Confira a Rodada Ativa e anuncie o prêmio e quem o oferece.",
       "Antes de sortear, olhe a Próxima pedra e anuncie o patrocinador.",
-      "Toque em Sortear Pedra a cada número.",
+      "Antes da primeira pedra, escolha o sorteio da rodada: Digital (o sistema sorteia) ou Globo manual (a pedra sai do globo físico). Depois da primeira pedra o modo trava até o fim da rodada.",
+      "No Digital, toque em Sortear Pedra a cada número. No Globo manual, digite a pedra que saiu (ou toque nela na grade), confira a letra e o número e toque em Confirmar.",
       "Cada aviso de bingo entra numa fila na sua mesa, com a cartela, o nome e em qual pedra ela fechou. Ninguém é recusado por já haver outro aviso.",
       "Marque quem ganha e toque em Soltar no telão. Com mais de um marcado, o prêmio é dividido e o telão mostra todos os nomes. Com um só, os outros cedem.",
       "Aviso errado ou falso alarme? Toque em Descartar: ele sai da fila e o fiscal pode reenviar com o nome corrigido.",
@@ -209,6 +210,7 @@ export const TOPICS: Topic[] = [
     ],
     tips: [
       "Se o telão está no mesmo navegador da mesa, atualiza no mesmo instante. Em outro aparelho pode levar até cerca de 1,5 segundo.",
+      "Digitou a pedra errada no globo manual? Toque em Desfazer: ela sai do telão, o aviso de bingo que só fechou com ela sai da fila e tudo fica na auditoria.",
       "A lista Na Cara do Gol mostra as cartelas mais perto de ganhar a rodada atual.",
       "Quando duas cartelas fecham na mesma pedra aparece o aviso de Empate. A decisão é sua, na hora, com os ganhadores: o sistema só mostra o dado.",
       "Decidiu errado? Use Decidi errado: reabrir a decisão. O telão volta ao normal e os avisos voltam para a fila.",

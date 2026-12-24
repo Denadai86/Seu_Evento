@@ -1,11 +1,14 @@
 // src/app/[subdomain]/live/BingoGame.tsx
 "use client";
 
-import { useState, useTransition, useMemo, useEffect } from "react";
+import { useState, useTransition, useMemo, useEffect, useRef } from "react";
 import useSWR from "swr";
 import { signOut } from "next-auth/react"; // 🔥 Importação do Client-side Logout
 import { 
   drawNextNumber, 
+  registerManualBall,
+  undoLastBall,
+  setRoundDrawMode,
   resetGame, 
   checkCard, 
   toggleBoardVisibility, 
@@ -14,10 +17,11 @@ import {
   completeCurrentPrizeAndNext 
 } from "@/actions/bingo";
 import ClaimsQueue from "./ClaimsQueue";
-import { MonitorPlay, Copy, CheckCircle2, Search, XCircle, Eye, EyeOff, Trophy, LogOut } from "lucide-react";
+import { MonitorPlay, Copy, CheckCircle2, Search, XCircle, Eye, EyeOff, Trophy, LogOut, Lock, Undo2 } from "lucide-react";
 import { notifyProjector } from "@/lib/projectorSync";
 import { evaluateCard } from "@/lib/bingoRules";
 import { cardCanWin } from "@/lib/cardPricing";
+import { DRAW_MODE_LABEL, TOTAL_BALLS, ballLabel, checkTypedBall, type DrawMode } from "@/lib/drawRules";
 
 const fetcher = (url: string) => fetch(url).then((res) => res.json());
 
@@ -75,6 +79,11 @@ export default function BingoGame({ eventId, eventName, initialDrawn, sponsors }
   const [isLoggingOut, setIsLoggingOut] = useState(false); // 🔥 Estado para o botão de sair
   const [displayNumber, setDisplayNumber] = useState<number | null>(initialDrawn[initialDrawn.length - 1] || null);
 
+  // GLOBO MANUAL: a pedra digitada (ou tocada na grade) que ainda NÃO foi para o telão
+  const [typed, setTyped] = useState("");
+  const [manualError, setManualError] = useState("");
+  const typedInputRef = useRef<HTMLInputElement>(null);
+
   const [auditCode, setAuditCode] = useState("");
   const [auditResult, setAuditResult] = useState<any>(null);
   const [auditLoading, setAuditLoading] = useState(false);
@@ -100,6 +109,12 @@ export default function BingoGame({ eventId, eventName, initialDrawn, sponsors }
   const currentPrize = data?.currentPrize || null;
   const currentSponsor: SponsorView = data?.currentSponsor ?? null;
   const nextSponsor: SponsorView = data?.nextSponsor ?? null;
+  const drawMode: DrawMode = currentPrize?.drawMode === "MANUAL" ? "MANUAL" : "DIGITAL";
+  const isManual = drawMode === "MANUAL";
+  const roundStarted = drawnNumbers.length > 0; // o modo trava na primeira pedra
+  const decided = !!data?.bingoConfirmed; // ganhador no telão: a mesa espera
+  const lastBall = drawnNumbers[drawnNumbers.length - 1] ?? null;
+  const typedCheck = typed ? checkTypedBall(typed, drawnNumbers) : null;
   const sponsorCount: number = data?.sponsors?.length ?? sponsors.length;
 
   const board = useMemo(() => [
@@ -175,6 +190,65 @@ export default function BingoGame({ eventId, eventName, initialDrawn, sponsors }
     });
   };
 
+  // Atualiza telão e mesa com o que o servidor devolveu (pedra registrada ou desfeita).
+  const applyTable = (res: { drawnNumbers: number[]; currentSponsor: SponsorView; nextSponsor: SponsorView }) => {
+    const { drawnNumbers: drawn, currentSponsor: current, nextSponsor: next } = res;
+    notifyProjector(eventId, { type: "draw", drawnNumbers: drawn, currentSponsor: current, nextSponsor: next });
+    setDisplayNumber(drawn[drawn.length - 1] ?? null);
+    mutate((prev: any) => ({ ...(prev ?? {}), drawnNumbers: drawn, currentSponsor: current, nextSponsor: next }), { revalidate: true });
+  };
+
+  const handleManualBall = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isPending || decided) return;
+    const check = checkTypedBall(typed, drawnNumbers);
+    if (!check.ok) {
+      setManualError(check.error);
+      return;
+    }
+    // No notebook o cursor continua no campo; no tablet não abre o teclado à toa.
+    const keepFocus = document.activeElement === typedInputRef.current;
+    startTransition(async () => {
+      const res = await registerManualBall(eventId, check.ball);
+      if (res?.success) {
+        applyTable(res);
+        setTyped("");
+        setManualError("");
+      } else {
+        setManualError(res?.error ?? "Não foi possível registrar a pedra.");
+        mutate();
+      }
+      if (keepFocus) typedInputRef.current?.focus();
+    });
+  };
+
+  const handleUndoBall = () => {
+    if (lastBall === null) return;
+    if (!confirm(`Desfazer a pedra ${ballLabel(lastBall)}?\n\nEla sai do telão e fica registrada na auditoria. Aviso de bingo que só fechou com ela sai da fila.`)) return;
+    startTransition(async () => {
+      const res = await undoLastBall(eventId, lastBall);
+      if (res.success) {
+        applyTable(res);
+        setManualError("");
+        if (res.discarded > 0) alert(`${res.discarded} aviso(s) de bingo saíram da fila: só fechavam com a pedra desfeita.`);
+      } else {
+        alert(res.error);
+        mutate();
+      }
+    });
+  };
+
+  const handleChangeMode = (mode: DrawMode) => {
+    if (!currentPrize || mode === drawMode) return;
+    startTransition(async () => {
+      const res = await setRoundDrawMode(eventId, currentPrize.id, mode);
+      if (!res.success) alert(res.error);
+      setTyped("");
+      setManualError("");
+      refresh();
+    });
+  };
+
   const handleReset = () => {
     if (!confirm("Isso vai zerar a mesa atual. Tem certeza?")) return;
     startTransition(async () => {
@@ -225,7 +299,9 @@ export default function BingoGame({ eventId, eventName, initialDrawn, sponsors }
     setAuditLoading(false);
   };
 
-  const currentBall = formatBall(displayNumber);
+  // No globo manual a bola mostra o que está sendo digitado, para conferir ANTES de ir para o telão.
+  const previewing = isManual && !!typedCheck?.ok;
+  const currentBall = formatBall(previewing && typedCheck?.ok ? typedCheck.ball : displayNumber);
 
   return (
     <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[#113a20] via-[#081a0e] to-black text-white p-4 md:p-8 font-sans">
@@ -324,16 +400,67 @@ export default function BingoGame({ eventId, eventName, initialDrawn, sponsors }
       <div className="grid grid-cols-1 xl:grid-cols-4 gap-8 max-w-[1400px] mx-auto">
         <div className="flex flex-col gap-6">
           <div className="flex flex-col items-center justify-center bg-black/40 p-8 rounded-3xl border border-emerald-900/50 shadow-2xl backdrop-blur-sm">
-            <h2 className="text-emerald-400/60 font-black uppercase tracking-widest text-sm mb-6">Sorteador Manual</h2>
+            <h2 className="text-emerald-400/60 font-black uppercase tracking-widest text-sm mb-4">Sorteio da Rodada</h2>
+            {currentPrize && (roundStarted ? (
+              <p className="mb-6 flex items-center gap-2 text-xs font-bold text-emerald-200/70">
+                <Lock size={14} /> {DRAW_MODE_LABEL[drawMode]} até o fim da rodada
+              </p>
+            ) : (
+              <div role="group" aria-label="Modo do sorteio" className="mb-6 grid grid-cols-2 gap-1 w-full bg-black/50 border border-emerald-900/50 rounded-xl p-1">
+                {(["DIGITAL", "MANUAL"] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    aria-pressed={drawMode === mode}
+                    disabled={isPending}
+                    onClick={() => handleChangeMode(mode)}
+                    className={`py-2.5 rounded-lg text-xs font-black transition-colors disabled:opacity-50 ${drawMode === mode ? "bg-[#ca8a04] text-black" : "text-emerald-200/70 hover:text-[#fef08a]"}`}
+                  >
+                    {DRAW_MODE_LABEL[mode]}
+                  </button>
+                ))}
+              </div>
+            ))}
             <div className="w-56 h-56 rounded-full flex items-center justify-center relative bg-[radial-gradient(circle_at_35%_25%,_#fef08a_0%,_#eab308_25%,_#a16207_80%,_#422006_100%)] shadow-[inset_-16px_-16px_32px_rgba(0,0,0,0.6),_inset_8px_8px_16px_rgba(255,255,255,0.4),_0_20px_40px_rgba(0,0,0,0.6)] border border-[#ca8a04]/30">
               <div className={`flex flex-col items-center justify-center leading-none ${spinning ? "animate-pulse blur-[1px]" : ""}`}>
                 <span className="text-3xl font-bold text-black/40 -mb-2 tracking-widest">{currentBall.letter}</span>
                 <span className="text-[100px] font-black text-black drop-shadow-[0_2px_2px_rgba(255,255,255,0.3)]">{currentBall.number}</span>
               </div>
             </div>
-            <button onClick={handleDraw} disabled={isPending || drawnNumbers.length >= 75 || !currentPrize} className="w-full py-5 mt-8 bg-gradient-to-b from-[#fef08a] to-[#ca8a04] text-black font-black text-xl rounded-2xl shadow-[0_10px_20px_rgba(202,138,4,0.3)] hover:scale-[1.02] transition-all disabled:opacity-40">
+            {isManual ? (
+              <form onSubmit={handleManualBall} className="w-full mt-6 flex flex-col gap-3">
+                <p className={`text-center text-xs font-bold ${previewing ? "text-amber-300" : "text-emerald-200/60"}`}>
+                  {previewing ? "Confira a pedra: ainda não foi para o telão" : "Digite a pedra que saiu ou toque na grade"}
+                </p>
+                <input
+                  ref={typedInputRef}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  aria-label="Número da pedra que saiu do globo"
+                  placeholder="1 a 75"
+                  maxLength={2}
+                  value={typed}
+                  onChange={(e) => { setTyped(e.target.value.replace(/\D/g, "")); setManualError(""); }}
+                  className="w-full bg-black/50 border-2 border-emerald-900/50 rounded-2xl py-3 text-center text-3xl font-black text-[#fef08a] outline-none focus:border-[#ca8a04] placeholder:text-emerald-900"
+                />
+                {(manualError || (typedCheck && !typedCheck.ok)) && (
+                  <p role="alert" className="text-center text-sm font-bold text-red-400">
+                    {manualError || (typedCheck && !typedCheck.ok ? typedCheck.error : "")}
+                  </p>
+                )}
+                <button type="submit" disabled={isPending || decided || !currentPrize || !typedCheck?.ok} className="w-full py-5 bg-gradient-to-b from-[#fef08a] to-[#ca8a04] text-black font-black text-xl rounded-2xl shadow-[0_10px_20px_rgba(202,138,4,0.3)] transition-all disabled:opacity-40">
+                  {isPending ? "Enviando..." : typedCheck?.ok ? `Confirmar ${ballLabel(typedCheck.ball)}` : "Confirmar pedra"}
+                </button>
+                <button type="button" onClick={handleUndoBall} disabled={isPending || decided || lastBall === null} className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl border border-red-900/50 text-red-300 hover:bg-red-950/40 text-xs font-bold transition-colors disabled:opacity-40">
+                  <Undo2 size={16} /> {lastBall === null ? "Desfazer última pedra" : `Desfazer ${ballLabel(lastBall)}`}
+                </button>
+              </form>
+            ) : (
+            <button onClick={handleDraw} disabled={isPending || decided || drawnNumbers.length >= TOTAL_BALLS || !currentPrize} className="w-full py-5 mt-8 bg-gradient-to-b from-[#fef08a] to-[#ca8a04] text-black font-black text-xl rounded-2xl shadow-[0_10px_20px_rgba(202,138,4,0.3)] hover:scale-[1.02] transition-all disabled:opacity-40">
               {isPending ? "Girando globo..." : "🎯 Sortear Pedra"}
             </button>
+            )}
             <div className="w-full pt-6 mt-4 border-t border-emerald-900/30 text-center flex flex-col gap-3">
                <span className="text-emerald-200/50 font-mono text-sm">Pedras cantadas: <strong className="text-[#fef08a] text-lg">{drawnNumbers.length}</strong> / 75</span>
                <button onClick={handleToggleBoard} className="mt-2 flex items-center justify-center gap-2 py-3 px-4 rounded-xl border border-emerald-900/50 hover:bg-emerald-900/30 text-emerald-400 text-xs font-bold uppercase transition-colors">
@@ -398,6 +525,22 @@ export default function BingoGame({ eventId, eventName, initialDrawn, sponsors }
                 <div className="flex-1 grid grid-cols-5 sm:grid-cols-15 gap-1 md:gap-2">
                   {Array.from({ length: 15 }, (_, i) => i + row.range[0]).map((num) => {
                     const isDrawn = drawnNumbers.includes(num);
+                    // Globo manual: tocar na grade SELECIONA a pedra; ela só vai para o telão no Confirmar.
+                    if (isManual && !isDrawn) {
+                      const isPicked = typed !== "" && Number(typed) === num;
+                      return (
+                        <button
+                          key={num}
+                          type="button"
+                          aria-pressed={isPicked}
+                          disabled={isPending || decided}
+                          onClick={() => { setTyped(isPicked ? "" : String(num)); setManualError(""); }}
+                          className={`h-10 md:h-14 rounded-lg flex items-center justify-center text-sm md:text-lg font-bold border transition-colors disabled:cursor-not-allowed ${isPicked ? "bg-amber-300/20 text-amber-200 border-amber-300 border-2" : "bg-black/40 text-emerald-300/70 border-emerald-800/60 hover:border-[#ca8a04] hover:text-[#fef08a]"}`}
+                        >
+                          {num}
+                        </button>
+                      );
+                    }
                     return <div key={num} className={`h-10 md:h-14 rounded-lg flex items-center justify-center text-sm md:text-lg font-bold border ${isDrawn ? "bg-gradient-to-b from-[#fef08a] to-[#ca8a04] text-black scale-105 border-yellow-200/50 shadow-[0_0_15px_rgba(202,138,4,0.4)]" : "bg-black/40 text-emerald-900 border-emerald-900/30"}`}>{num}</div>;
                   })}
                 </div>
