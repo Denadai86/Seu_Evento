@@ -32,6 +32,22 @@ export async function GET(request: Request) {
           orderBy: sponsorOrderBy(),
           select: SPONSOR_SELECT,
         },
+        // Rodada bônus no ar (se houver), com a última cartela sorteada
+        bonusDraws: {
+          where: { status: "LIVE" },
+          take: 1,
+          select: {
+            id: true,
+            prizeName: true,
+            cardFilter: true,
+            sponsor: { select: SPONSOR_SELECT },
+            picks: {
+              orderBy: { sequence: "desc" },
+              take: 1,
+              select: { id: true, cardShortId: true, status: true, winnerName: true, eligibleCount: true },
+            },
+          },
+        },
         // Traz o prêmio atual da rodada ativa (com o patrocinador que o oferece)
         prizes: {
           where: { isCompleted: false },
@@ -92,7 +108,37 @@ export async function GET(request: Request) {
         : [];
     const winners = event.bingoConfirmed ? claims.filter((c) => c.status === "WINNER").map((c) => c.claimantName) : [];
 
+    const live = event.bonusDraws[0];
+    const livePick = live?.picks[0];
+    // Quem vendeu ajuda o locutor a achar o dono da cartela. Só para a equipe.
+    const seller =
+      isStaffView && livePick?.status === "PENDING"
+        ? await prisma.card.findFirst({
+            where: { eventId, shortId: livePick.cardShortId },
+            select: { staff: { select: { user: { select: { name: true } } } } },
+          })
+        : null;
+    const bonus = live
+      ? {
+          id: live.id,
+          prizeName: live.prizeName,
+          cardFilter: live.cardFilter,
+          sponsor: live.sponsor,
+          pick: livePick
+            ? {
+                id: livePick.id,
+                card: livePick.cardShortId,
+                status: livePick.status,
+                winnerName: livePick.winnerName,
+                eligibleCount: livePick.eligibleCount,
+                ...(isStaffView ? { seller: seller?.staff?.user.name ?? null } : {}),
+              }
+            : null,
+        }
+      : null;
+
     const body: Record<string, unknown> = {
+      bonus,
       winners, // vários nomes quando o prêmio é dividido
       drawnNumbers: event.drawnNumbers || [],
       latest: event.drawnNumbers[event.drawnNumbers.length - 1] || null,

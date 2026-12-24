@@ -40,6 +40,11 @@ export const AUDIT_ACTIONS: Record<string, { label: string; category: AuditCateg
   ROUND_COMPLETED: { label: "Rodada encerrada", category: "SORTEIO" },
   DRAW_MODE_CHANGED: { label: "Modo do sorteio alterado", category: "SORTEIO" },
   BALL_UNDONE: { label: "Pedra desfeita", category: "SORTEIO", sensitive: true },
+  BONUS_STARTED: { label: "Rodada bônus iniciada", category: "SORTEIO" },
+  BONUS_CARD_DRAWN: { label: "Bônus: cartela sorteada", category: "SORTEIO" },
+  BONUS_ABSENT: { label: "Bônus: dono ausente", category: "SORTEIO", sensitive: true },
+  BONUS_WINNER: { label: "Bônus: ganhador", category: "SORTEIO" },
+  BONUS_FINISHED: { label: "Rodada bônus encerrada", category: "SORTEIO" },
   GAME_RESET: { label: "Globo zerado", category: "SORTEIO", sensitive: true },
   STAFF_PERMISSIONS_CHANGED: { label: "Permissões alteradas", category: "EQUIPE", sensitive: true },
   PIN_RESET: { label: "PIN redefinido", category: "EQUIPE", sensitive: true },
@@ -171,6 +176,20 @@ export function describeAudit(action: string, md: Record<string, any> | null | u
       const cards = (Array.isArray(m.discardedCards) ? m.discardedCards : []) as string[];
       return `Desfez a pedra ${m.ball ? ballLabel(n(m.ball)) : "?"}${m.position ? ` (era a ${m.position}ª)` : ""}, digitada no globo manual${cards.length ? `; saiu da fila o aviso de: ${cards.join(", ")}` : ""}`;
     }
+    case "BONUS_STARTED":
+      return `Pôs no telão a rodada bônus "${m.prizeName}"`;
+    case "BONUS_CARD_DRAWN":
+      return `Bônus "${m.prizeName}": o sistema sorteou a cartela ${m.card}${n(m.sequence) > 1 ? ` (${m.sequence}ª tentativa)` : ""}, entre ${plural(n(m.eligible), "cartela paga", "cartelas pagas")}`;
+    case "BONUS_ABSENT":
+      return `Bônus "${m.prizeName}": marcou a cartela ${m.card} como AUSENTE (ninguém apareceu)`;
+    case "BONUS_WINNER":
+      return m.previousName
+        ? `Bônus "${m.prizeName}": corrigiu o nome do ganhador da cartela ${m.card} de "${m.previousName}" para "${m.name}"`
+        : `Bônus "${m.prizeName}": ganhou ${m.name}, cartela ${m.card}`;
+    case "BONUS_FINISHED":
+      return m.returned
+        ? `Cancelou a rodada bônus "${m.prizeName}" antes de sortear`
+        : `Encerrou a rodada bônus "${m.prizeName}"${m.card ? `: ganhou ${m.name}, cartela ${m.card}` : ", sem ganhador"}`;
     case "GAME_RESET":
       return "Zerou o globo (reset das pedras sorteadas)";
     case "EVENT_CLOSED":

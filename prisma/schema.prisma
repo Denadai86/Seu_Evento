@@ -142,6 +142,7 @@ model Event {
   priceTiers    PriceTier[]
   cardTransfers CardTransfer[]
   bingoClaims   BingoClaim[]
+  bonusDraws    BonusDraw[]
 
   @@map("events")
 }
@@ -188,6 +189,7 @@ model Sponsor {
   event         Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
 
   exposures     SponsorExposure[]
+  bonusDraws    BonusDraw[]
 
   @@index([eventId])
   @@map("sponsors")
@@ -396,6 +398,55 @@ model BingoClaim {
   @@map("bingo_claims")
 }
 
+// ==========================================
+// RODADA BÔNUS (opcional): sorteio de UMA CARTELA entre um bingo e outro.
+// ==========================================
+enum BonusStatus {
+  PLANNED // programado, ainda não começou
+  LIVE    // no telão agora (só um por evento)
+  DONE    // encerrado
+}
+
+enum BonusPickStatus {
+  PENDING // sorteada: o locutor está chamando o dono
+  WINNER  // o dono apareceu e ganhou
+  ABSENT  // ninguém apareceu: sorteia outra
+}
+
+model BonusDraw {
+  id         String      @id @default(cuid())
+  eventId    String
+  prizeName  String
+  cardFilter PrizeType?  // null = concorrem todas as cartelas
+  sponsorId  String?
+  status     BonusStatus @default(PLANNED)
+  createdAt  DateTime    @default(now())
+
+  event      Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  sponsor    Sponsor?    @relation(fields: [sponsorId], references: [id], onDelete: SetNull)
+  picks      BonusPick[]
+
+  @@index([eventId, status])
+  @@map("bonus_draws")
+}
+
+// Cada cartela sorteada num bônus, na ordem. Só a última pode estar PENDING ou WINNER.
+model BonusPick {
+  id            String          @id @default(cuid())
+  bonusId       String
+  sequence      Int
+  cardShortId   String
+  eligibleCount Int             // quantas cartelas concorriam neste sorteio
+  status        BonusPickStatus @default(PENDING)
+  winnerName    String?
+  createdAt     DateTime        @default(now())
+  decidedAt     DateTime?
+
+  bonus         BonusDraw       @relation(fields: [bonusId], references: [id], onDelete: Cascade)
+
+  @@unique([bonusId, sequence])
+  @@map("bonus_picks")
+}
 
 // ==========================================
 // CADASTRO PÚBLICO (pedido de contratação)

@@ -12,7 +12,7 @@ import { requirePageAccess } from "@/lib/eventAccess";
 import { canSeeRanking } from "@/lib/accessPolicy";
 import { computeCashReport } from "@/lib/cashReport";
 import { buildTimeline, buildByPrice, buildStock, pendingByStaff, buildDrawSummary } from "@/lib/dashboardData";
-import { buildSponsorReport, formatDuration } from "@/lib/sponsorReport";
+import { bonusAsPrizes, buildSponsorReport, formatDuration } from "@/lib/sponsorReport";
 import TimelineChart from "@/components/charts/TimelineChart";
 import HBarChart from "@/components/charts/HBarChart";
 import DonutChart from "@/components/charts/DonutChart";
@@ -81,6 +81,7 @@ export default async function ResultadosPage({
       tenant: { select: { name: true } },
       sponsors: { select: { id: true, name: true, logoUrl: true, contribution: true } },
       prizes: { select: { sponsorId: true, prizeName: true, isCompleted: true } },
+      bonusDraws: { select: { sponsorId: true, prizeName: true, picks: { where: { status: "WINNER" }, select: { id: true } } } },
       cards: { select: { type: true, isPaid: true, isSold: true, price: true, eventStaffId: true, blocked: true } },
       transactions: { select: { method: true, amount: true, eventStaffId: true, cardId: true, createdAt: true } },
       staff: { select: { id: true, user: { select: { name: true } } } },
@@ -109,7 +110,7 @@ export default async function ResultadosPage({
   const stock = buildStock(event.cards);
   const pending = pendingByStaff(event.cards);
   const draw = buildDrawSummary(exposures.map((e) => e.createdAt));
-  const sponsorReport = buildSponsorReport({ exposures, prizes: event.prizes, sponsors: event.sponsors });
+  const sponsorReport = buildSponsorReport({ exposures, prizes: [...event.prizes, ...bonusAsPrizes(event.bonusDraws)], sponsors: event.sponsors });
 
   const avgTicket = report.cardsPaid > 0 ? report.salesCents / report.cardsPaid : 0;
   const prizesDelivered = event.prizes.filter((p) => p.isCompleted).length;

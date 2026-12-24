@@ -7,9 +7,10 @@ import EventStatusToggle from "./EventStatusToggle";
 import GenerateCardsButton from "./GenerateCardsButton";
 import { 
   Printer, Users, Megaphone, MonitorPlay, 
-  ArrowLeft, Ticket, Building2, Wallet, Trophy, ShieldAlert, ArrowRight
+  ArrowLeft, Ticket, Building2, Wallet, Trophy, ShieldAlert, ArrowRight, Gift
 } from "lucide-react";
 import PrizeManager from "./PrizeManager";
+import BonusManager from "./BonusManager";
 import SponsorManager from "./SponsorManager";
 import TicketPriceEditor from "./TicketPriceEditor";
 import PriceTiersManager from "./PriceTiersManager";
@@ -39,6 +40,10 @@ export default async function EventDashboardPage({
         select: { isPaid: true, isSold: true, price: true, type: true }
       },
       prizes: { orderBy: { order: 'asc' } },
+      bonusDraws: {
+        orderBy: { createdAt: 'asc' },
+        include: { sponsor: { select: { name: true } }, picks: { where: { status: 'WINNER' }, take: 1 } }
+      },
       transactions: {
         select: { amount: true, eventStaffId: true }
       },
@@ -209,6 +214,32 @@ export default async function EventDashboardPage({
                 </div>
                 <div className="flex-1 overflow-hidden">
                   <PrizeManager eventId={event.id} initialPrizes={event.prizes} sponsors={event.sponsors} />
+                </div>
+              </div>
+
+              {/* RODADA BÔNUS (opcional): sorteio de uma cartela entre os bingos */}
+              <div className="lg:col-span-1 bg-[#111827] border border-violet-900/30 rounded-3xl p-8 shadow-2xl flex flex-col h-[400px]">
+                <div className="flex items-center gap-3 mb-4 shrink-0">
+                  <Gift className="text-violet-400" size={28} />
+                  <div>
+                    <h2 className="text-xl font-black text-white">Rodadas Bônus</h2>
+                    <p className="text-slate-500 text-xs mt-1">Sorteio de uma cartela entre os bingos</p>
+                  </div>
+                </div>
+                <div className="flex-1 min-h-0">
+                  <BonusManager
+                    eventId={event.id}
+                    sponsors={event.sponsors.map((s) => ({ id: s.id, name: s.name }))}
+                    items={event.bonusDraws.map((b) => ({
+                      id: b.id,
+                      prizeName: b.prizeName,
+                      cardFilter: b.cardFilter,
+                      status: b.status,
+                      sponsorName: b.sponsor?.name ?? null,
+                      winnerName: b.picks[0]?.winnerName ?? null,
+                      winnerCard: b.picks[0]?.cardShortId ?? null,
+                    }))}
+                  />
                 </div>
               </div>
 

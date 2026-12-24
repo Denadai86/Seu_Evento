@@ -128,9 +128,12 @@ async function placeBall(
         tableVersion: true,
         bingoConfirmed: true,
         prizes: { where: { isCompleted: false }, orderBy: { order: "asc" }, take: 1, select: { drawMode: true } },
+        bonusDraws: { where: { status: "LIVE" }, take: 1, select: { id: true } },
       },
     });
     if (!event) return { error: "Evento não encontrado." };
+
+    if (event.bonusDraws.length > 0) return { error: "Há uma rodada bônus no telão. Encerre o bônus antes de sortear a pedra." };
 
     const round = event.prizes[0];
     if (!round) return { error: "Não há rodada ativa para sortear." };

@@ -13,6 +13,10 @@ export const SCREEN_CAP_SECONDS = 120;
 
 export type ExposureLite = { sponsorId: string | null; sponsorName: string; createdAt: Date };
 export type PrizeLite = { sponsorId: string | null; prizeName: string; isCompleted: boolean };
+/** Rodada bônus com patrocinador entra no relatório dele como prêmio oferecido (entregue = teve ganhador). */
+export const bonusAsPrizes = (bonus: readonly { sponsorId: string | null; prizeName: string; picks: readonly unknown[] }[]): PrizeLite[] =>
+  bonus.map((b) => ({ sponsorId: b.sponsorId, prizeName: `${b.prizeName} (rodada bônus)`, isCompleted: b.picks.length > 0 }));
+
 export type SponsorInfo = { id: string; name: string; logoUrl: string | null; contribution: number };
 
 export type SponsorRow = {

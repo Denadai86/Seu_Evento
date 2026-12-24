@@ -6,6 +6,7 @@ import useSWR from "swr";
 import { Trophy, Star } from "lucide-react";
 import confetti from "canvas-confetti";
 import { listenProjector } from "@/lib/projectorSync";
+import BonusOverlay from "./BonusOverlay";
 
 const fetcher = async (url: string) => {
   const res = await fetch(url);
@@ -333,6 +334,8 @@ export default function ProjectorView({ eventId, eventName, initialDrawn, sponso
             </div>
           )}
         </div>
+
+        <BonusOverlay bonus={data?.bonus} />
 
         {/* 🎊 OVERLAY DE CELEBRAÇÃO */}
         {bingoConfirmed && (

@@ -11,7 +11,7 @@ import PrintButton from "../relatorio/PrintButton";
 import { requirePageAccess } from "@/lib/eventAccess";
 
 import { sponsorOrderBy } from "@/lib/sponsorRotation";
-import { buildSponsorReport, formatDuration, SCREEN_CAP_SECONDS } from "@/lib/sponsorReport";
+import { bonusAsPrizes, buildSponsorReport, formatDuration, SCREEN_CAP_SECONDS } from "@/lib/sponsorReport";
 
 const TZ = "America/Sao_Paulo";
 const fmtDateTime = (d: Date) =>
@@ -38,6 +38,7 @@ export default async function PatrocinadoresPage({
       tenant: { select: { name: true } },
       sponsors: { orderBy: sponsorOrderBy(), select: { id: true, name: true, logoUrl: true, contribution: true } },
       prizes: { select: { sponsorId: true, prizeName: true, isCompleted: true } },
+      bonusDraws: { select: { sponsorId: true, prizeName: true, picks: { where: { status: "WINNER" }, select: { id: true } } } },
     },
   });
   if (!event) notFound();
@@ -48,7 +49,7 @@ export default async function PatrocinadoresPage({
     select: { sponsorId: true, sponsorName: true, createdAt: true },
   });
 
-  const report = buildSponsorReport({ exposures, prizes: event.prizes, sponsors: event.sponsors });
+  const report = buildSponsorReport({ exposures, prizes: [...event.prizes, ...bonusAsPrizes(event.bonusDraws)], sponsors: event.sponsors });
 
   // Versão para UM patrocinador: nunca mostra os números dos outros.
   const rows = sponsorFilter ? report.rows.filter((r) => r.key === sponsorFilter) : report.rows;

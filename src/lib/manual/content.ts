@@ -222,6 +222,32 @@ export const TOPICS: Topic[] = [
     related: ["fiscal-conferir"],
   },
   {
+    id: "palco-bonus",
+    title: "Fazer uma rodada bônus",
+    summary: "Entre um bingo e outro, sorteie uma cartela paga para ganhar um prêmio extra.",
+    category: "sorteio",
+    icon: "mic",
+    roles: ["palco", "admin"],
+    keywords: ["bonus", "rodada bonus", "extra", "giro", "sortear cartela", "ausente", "brinde", "intervalo"],
+    steps: [
+      "O administrador pode programar os bônus no painel do evento, em Rodadas Bônus: prêmio, patrocinador e quem concorre. É opcional.",
+      "Com a rodada anterior encerrada, abra a Mesa do Locutor e toque em Pôr no telão no bônus programado, ou em Encaixar um bônus agora.",
+      "Toque em Sortear cartela. O telão faz o suspense e mostra o código.",
+      "Chame o dono, confira o código na cartela física, digite o nome e toque em Está aqui: ganhou!",
+      "Ninguém apareceu? Toque em Ausente e sorteie outra.",
+      "Toque em Encerrar bônus para liberar a próxima rodada.",
+    ],
+    tips: [
+      "A mesa mostra quem vendeu a cartela sorteada: ajuda a achar o dono.",
+      "A cartela que ganha um bônus não concorre a outro bônus, mas continua valendo no bingo.",
+    ],
+    warnings: [
+      "Só concorre cartela paga. As que estão com voluntários sem acerto ficam de fora: faça o acerto na tesouraria antes.",
+      "Cada cartela sorteada e cada ausente ficam na auditoria.",
+    ],
+    related: ["palco-sorteio", "tesouraria-receber"],
+  },
+  {
     id: "fiscal-conferir",
     title: "Conferir um bingo",
     summary: "Leia o QR da cartela de quem gritou bingo e avise o locutor.",

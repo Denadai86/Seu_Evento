@@ -17,6 +17,7 @@ import {
   completeCurrentPrizeAndNext 
 } from "@/actions/bingo";
 import ClaimsQueue from "./ClaimsQueue";
+import BonusPanel from "./BonusPanel";
 import { MonitorPlay, Copy, CheckCircle2, Search, XCircle, Eye, EyeOff, Trophy, LogOut, Lock, Undo2 } from "lucide-react";
 import { notifyProjector } from "@/lib/projectorSync";
 import { evaluateCard } from "@/lib/bingoRules";
@@ -112,7 +113,8 @@ export default function BingoGame({ eventId, eventName, initialDrawn, sponsors }
   const drawMode: DrawMode = currentPrize?.drawMode === "MANUAL" ? "MANUAL" : "DIGITAL";
   const isManual = drawMode === "MANUAL";
   const roundStarted = drawnNumbers.length > 0; // o modo trava na primeira pedra
-  const decided = !!data?.bingoConfirmed; // ganhador no telão: a mesa espera
+  const bonusLive = !!data?.bonus;
+  const decided = !!data?.bingoConfirmed || bonusLive; // ganhador ou rodada bônus no telão: a mesa espera
   const lastBall = drawnNumbers[drawnNumbers.length - 1] ?? null;
   const typedCheck = typed ? checkTypedBall(typed, drawnNumbers) : null;
   const sponsorCount: number = data?.sponsors?.length ?? sponsors.length;
@@ -394,6 +396,17 @@ export default function BingoGame({ eventId, eventName, initialDrawn, sponsors }
             </button>
           </div>
         )}
+      </div>
+
+      {/* RODADA BÔNUS: só entre um bingo e outro */}
+      <div className="max-w-[1400px] mx-auto mb-6">
+        <BonusPanel
+          eventId={eventId}
+          bonus={data ? (data.bonus ?? null) : undefined}
+          canStart={!!data && !roundStarted && !data.bingoConfirmed}
+          sponsors={data?.sponsors ?? sponsors}
+          onChanged={refresh}
+        />
       </div>
 
       {/* GRID DA MESA */}
