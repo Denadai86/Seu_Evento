@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { isPublicPath, PUBLIC_ROUTES } from "../src/lib/publicRoutes.ts";
 
 test("site, login, contratação e documentos legais abrem sem login", () => {
-  for (const p of ["/", "/entrar", "/entrar/magico", "/cadastro", "/cadastro/obrigado", "/termos", "/privacidade"]) assert.equal(isPublicPath(p), true, p);
+  for (const p of ["/", "/entrar", "/entrar/magico", "/cadastro", "/demo", "/cadastro/obrigado", "/termos", "/privacidade"]) assert.equal(isPublicPath(p), true, p);
 });
 
 test("telão, verificador e cartela continuam públicos", () => {
@@ -23,5 +23,5 @@ test("não confunde prefixos parecidos (/termosx não é /termos, /cadastrox nã
 });
 
 test("a lista tem exatamente o que se espera (mudou? revise de propósito)", () => {
-  assert.deepEqual([...PUBLIC_ROUTES], ["/", "/entrar", "/cadastro", "/termos", "/privacidade", "/projector", "/verify", "/cartela"]);
+  assert.deepEqual([...PUBLIC_ROUTES], ["/", "/entrar", "/cadastro", "/demo", "/termos", "/privacidade", "/projector", "/verify", "/cartela"]);
 });

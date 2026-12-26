@@ -2,7 +2,14 @@
 import { auth } from "@/lib/auth";
 import prisma from "@/lib/prisma"; // Adicione essa importação se não tiver
 
+/** Aviso para quem chama a ação direto: na tela, o cadeado explica antes de chegar aqui. */
+const DEMO_LOCKED = "Esta função não está disponível na demonstração.";
+
 export async function requireTenant() {
+  return (await loadTenant()).tenantId;
+}
+
+async function loadTenant() {
   const session = await auth();
   
   if (!session?.user?.tenantId) {
@@ -12,7 +19,7 @@ export async function requireTenant() {
   // 🔥 VALIDAÇÃO DE CONTRATO ATIVO
   const tenant = await prisma.tenant.findUnique({
     where: { id: session.user.tenantId },
-    select: { active: true, expiresAt: true }
+    select: { active: true, expiresAt: true, isDemo: true }
   });
 
   if (!tenant || !tenant.active) {
@@ -24,7 +31,14 @@ export async function requireTenant() {
     throw new Error("Período de contrato expirado. Contate o suporte.");
   }
 
-  return session.user.tenantId;
+  return { tenantId: session.user.tenantId, isDemo: tenant.isDemo };
+}
+
+/** Como requireTenant, mas recusa a demonstração pública. */
+export async function requireRealTenant() {
+  const { tenantId, isDemo } = await loadTenant();
+  if (isDemo) throw new Error(DEMO_LOCKED);
+  return tenantId;
 }
 
 export async function requireStaffForEvent(eventId: string, capability: 'canSell' | 'canOperate' | 'canVerify') {
@@ -59,9 +73,13 @@ export async function requireStaffForEvent(eventId: string, capability: 'canSell
 
 export type EventCapability = "canSell" | "canOperate" | "canVerify";
 
-/** Só o administrador da organização (ORG_ADMIN). Retorna o tenantId. */
+/**
+ * Só o administrador da organização (ORG_ADMIN). Retorna o tenantId.
+ * 🔒 A demonstração pública é SEMPRE recusada aqui: toda ação de administrador já nasce trancada nela.
+ * O que ela pode fazer (sortear, conferir, bônus) usa requireEventCapability.
+ */
 export async function requireOrgAdmin(): Promise<string> {
-  const tenantId = await requireTenant();
+  const tenantId = await requireRealTenant();
   const session = await auth();
   if (session?.user?.role !== "ORG_ADMIN") {
     throw new Error("Sem permissão: apenas o administrador da organização.");

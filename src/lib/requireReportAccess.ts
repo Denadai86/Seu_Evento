@@ -13,9 +13,10 @@ export async function requireReportAccess(subdomain: string) {
 
   const tenant = await prisma.tenant.findUnique({
     where: { subdomain },
-    select: { id: true, name: true },
+    select: { id: true, name: true, isDemo: true },
   });
   if (!tenant) notFound();
+  if (tenant.isDemo) redirect("/live"); // impressão e modelo de cartela ficam fora da demonstração
 
   const role = session?.user?.role;
   const allowed =

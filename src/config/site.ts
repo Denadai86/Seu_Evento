@@ -57,6 +57,7 @@ export const siteConfig = {
   urls: {
     home: "/",
     login: "/entrar",
+    demo: "/demo",
     pricing: "/#planos",
     faq: "/#faq",
     howItWorks: "/#como-funciona",

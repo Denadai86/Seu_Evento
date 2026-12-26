@@ -1,3 +1,4 @@
+// src/config/navigation.ts
 export const navigation = [
   {
     label: "Como funciona",
@@ -6,6 +7,10 @@ export const navigation = [
   {
     label: "Recursos",
     href: "/#features",
+  },
+  {
+    label: "Testar",
+    href: "/demo",
   },
   {
     label: "Planos",

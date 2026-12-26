@@ -7,8 +7,11 @@
 import { notFound, redirect } from "next/navigation";
 import prisma from "@/lib/prisma";
 import { auth } from "@/lib/auth";
-import { requireTenant } from "@/lib/requireTenant";
+import { requireRealTenant } from "@/lib/requireTenant";
 import { canViewPage, homeFor, type Actor, type PageKey, type Role } from "@/lib/accessPolicy";
+
+/** Telas de gestão que a demonstração pública abre. */
+const DEMO_PAGES: ReadonlySet<PageKey> = new Set(["resultados", "patrocinadores", "auditoria"]);
 
 async function loadActor(role: Role, userId: string, eventId: string): Promise<Actor> {
   if (role !== "STAFF") return { role };
@@ -25,8 +28,9 @@ export async function requirePageAccess(subdomain: string, eventId: string, page
   const session = await auth();
   if (!session?.user?.id) redirect("/entrar");
 
-  const tenant = await prisma.tenant.findUnique({ where: { subdomain }, select: { id: true, name: true } });
+  const tenant = await prisma.tenant.findUnique({ where: { subdomain }, select: { id: true, name: true, isDemo: true } });
   if (!tenant) notFound();
+  if (tenant.isDemo && !DEMO_PAGES.has(page)) redirect("/live");
 
   const role = session.user.role as Role;
   if (role !== "SUPER_ADMIN" && session.user.tenantId !== tenant.id) redirect("/entrar");
@@ -39,7 +43,7 @@ export async function requirePageAccess(subdomain: string, eventId: string, page
 
 /** Guarda das AÇÕES da tesouraria: administrador do tenant OU tesoureiro DESTE evento. */
 export async function requireTreasuryAccess(eventId: string) {
-  const tenantId = await requireTenant(); // também valida o contrato ativo
+  const tenantId = await requireRealTenant(); // valida o contrato ativo e recusa a demonstração
   const session = await auth();
   const userId = session?.user?.id as string | undefined;
   if (!userId) throw new Error("Usuário não autenticado.");

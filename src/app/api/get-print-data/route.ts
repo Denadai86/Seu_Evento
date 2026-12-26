@@ -27,6 +27,7 @@ export async function GET(request: Request) {
   const data = await prisma.event.findFirst({
     where: {
       id: eventId,
+      tenant: { isDemo: false }, // a demonstração não imprime cartelas
       tenantId: tenantId, // ✅ agora é string garantido
     },
     include: {

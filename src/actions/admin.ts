@@ -30,12 +30,12 @@ export async function getGodModeStats() {
 
   const [tenantsCount, eventsCount, cardsCount, sponsorsCount, usersByRole, gmvData] =
     await Promise.all([
-      prisma.tenant.count(),
-      prisma.event.count(),
-      prisma.card.count(),
-      prisma.sponsor.count(),
-      prisma.user.groupBy({ by: ["role"], _count: { _all: true } }),
-      prisma.transaction.aggregate({ _sum: { amount: true } }),
+      prisma.tenant.count({ where: { isDemo: false } }),
+      prisma.event.count({ where: { tenant: { isDemo: false } } }),
+      prisma.card.count({ where: { event: { tenant: { isDemo: false } } } }),
+      prisma.sponsor.count({ where: { event: { tenant: { isDemo: false } } } }),
+      prisma.user.groupBy({ by: ["role"], where: { OR: [{ tenantId: null }, { tenant: { isDemo: false } }] }, _count: { _all: true } }),
+      prisma.transaction.aggregate({ where: { event: { tenant: { isDemo: false } } }, _sum: { amount: true } }),
     ]);
 
   const getRoleCount = (roleName: string) =>
@@ -61,6 +61,7 @@ export async function getGodModeStats() {
 export async function getTenantsList() {
   await requireGodMode();
   return prisma.tenant.findMany({
+    where: { isDemo: false }, // visitantes da demonstração não são clientes
     include: {
       _count: { select: { events: true, users: true } },
       users: {

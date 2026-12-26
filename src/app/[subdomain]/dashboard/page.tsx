@@ -111,7 +111,7 @@ export default async function TenantDashboardPage({ params }: { params: Promise<
           <div className="lg:col-span-8">
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-3xl font-black text-white">Meus Eventos</h2>
-              {tenant.eventCredits !== null && (
+              {tenant.eventCredits !== null && !tenant.isDemo && (
                 <span className="text-sm font-bold text-emerald-300/90 bg-emerald-500/10 border border-emerald-500/20 px-4 py-2 rounded-xl">
                   {tenant.eventCredits} {tenant.eventCredits === 1 ? "evento restante" : "eventos restantes"} no plano
                 </span>
@@ -162,7 +162,7 @@ export default async function TenantDashboardPage({ params }: { params: Promise<
                   </Link>
 
                   {/* Botão de Fechamento */}
-                  <div className="pt-2">
+                  <div data-demo-lock="fechamento" className="pt-2">
                     <CloseEventButton eventId={activeEvent.id} eventName={activeEvent.name} />
                   </div>
                 </div>

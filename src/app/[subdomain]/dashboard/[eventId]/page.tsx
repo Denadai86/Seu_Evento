@@ -31,6 +31,7 @@ export default async function EventDashboardPage({
       tenant: { subdomain: subdomain },
     },
     include: {
+      tenant: { select: { isDemo: true } },
       _count: {
         select: { cards: true, sponsors: true },
       },
@@ -92,18 +93,23 @@ export default async function EventDashboardPage({
             </div>
           </div>
           
-          <div className="flex items-center gap-4">
-            <TicketPriceEditor eventId={event.id} initialPrice={event.ticketPrice} />
-            <TicketPriceEditor eventId={event.id} initialPrice={event.fullHousePrice} kind="FULL_HOUSE" />
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            {/* data-demo-lock: só tem efeito na demonstração pública (src/components/demo/DemoShell.tsx) */}
+            <div data-demo-lock="precos" className="contents">
+              <TicketPriceEditor eventId={event.id} initialPrice={event.ticketPrice} />
+              <TicketPriceEditor eventId={event.id} initialPrice={event.fullHousePrice} kind="FULL_HOUSE" />
+            </div>
             
             <div className="hidden sm:block h-6 w-px bg-slate-700"></div>
 
-            <EventStatusToggle 
-              eventId={event.id} 
-              initialStatus={event.status} 
-              tenantId={event.tenantId} 
-              subdomain={subdomain} 
-            />
+            <div data-demo-lock="situacao" className="contents">
+              <EventStatusToggle 
+                eventId={event.id} 
+                initialStatus={event.status} 
+                tenantId={event.tenantId} 
+                subdomain={subdomain} 
+              />
+            </div>
             <div className="h-6 w-px bg-slate-800"></div>
             <LogoutButton />
           </div>
@@ -164,6 +170,7 @@ export default async function EventDashboardPage({
             </div>
 
             {/* 💰 FASES DE PREÇO (só o admin define; o caixa apenas aplica) */}
+            <div data-demo-lock="fases">
             <PriceTiersManager
               eventId={event.id}
               defaultQuina={event.ticketPrice}
@@ -176,6 +183,7 @@ export default async function EventDashboardPage({
                 startsAt: t.startsAt ? t.startsAt.toISOString() : null,
               }))}
             />
+            </div>
 
             {/* 🧩 BENTO GRID */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -189,7 +197,7 @@ export default async function EventDashboardPage({
                 <p className="text-slate-400 mb-8 max-w-xl">
                   Gere lotes matematicamente seguros e imprima em diferentes formatos.
                 </p>
-                <div className="bg-[#0b0f14] p-6 rounded-2xl border border-slate-800">
+                <div data-demo-lock="cartelas" className="bg-[#0b0f14] p-6 rounded-2xl border border-slate-800">
                   <GenerateCardsButton eventId={event.id} eventName={event.name} fullHousePrice={event.fullHousePrice} />
                 </div>
               </div>
@@ -199,7 +207,7 @@ export default async function EventDashboardPage({
                   <Megaphone className="text-amber-400" size={28} />
                   <h2 className="text-xl font-black text-white">Patrocinadores</h2>
                 </div>
-                <div className="flex-1 overflow-y-auto custom-scrollbar pr-2">
+                <div data-demo-lock="patrocinadores" className="flex-1 overflow-y-auto custom-scrollbar pr-2">
                   <SponsorManager eventId={event.id} initialSponsors={event.sponsors} />
                 </div>
               </div>
@@ -212,7 +220,7 @@ export default async function EventDashboardPage({
                     <p className="text-slate-500 text-xs mt-1">Configure os prêmios e patrocinadores</p>
                   </div>
                 </div>
-                <div className="flex-1 overflow-hidden">
+                <div data-demo-lock="rodadas" className="flex-1 overflow-hidden">
                   <PrizeManager eventId={event.id} initialPrizes={event.prizes} sponsors={event.sponsors} />
                 </div>
               </div>
@@ -226,7 +234,7 @@ export default async function EventDashboardPage({
                     <p className="text-slate-500 text-xs mt-1">Sorteio de uma cartela entre os bingos</p>
                   </div>
                 </div>
-                <div className="flex-1 min-h-0">
+                <div data-demo-lock="bonus" className="flex-1 min-h-0">
                   <BonusManager
                     eventId={event.id}
                     sponsors={event.sponsors.map((s) => ({ id: s.id, name: s.name }))}
@@ -344,7 +352,7 @@ export default async function EventDashboardPage({
               </div>
 
               {/* 💳 INJEÇÃO DO MÓDULO PIX */}
-              <div className="col-span-full">
+              <div data-demo-lock="pix" className="col-span-full">
                 {/* Aqui presumimos que no seu banco (Prisma), a chave pix foi nomeada como pixKey no modelo Event. 
                     Se for outro nome (ex: pix), altere 'event.pixKey' de acordo. */}
                 <PixKeyEditor eventId={event.id} initialPixKey={(event as any).pixKey || null} />
@@ -376,7 +384,7 @@ export default async function EventDashboardPage({
                   </a>
                   
                   <a 
-                    href={`/projector?eventId=${event.id}`} 
+                    href={`/projector?event=${event.id}`} 
                     target="_blank"
                     className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-4 px-6 rounded-xl transition-all shadow-lg shadow-emerald-900/20 text-center flex items-center justify-center gap-2"
                   >
@@ -391,6 +399,7 @@ export default async function EventDashboardPage({
                     🔎 Verificador
                   </a>
                   
+                  {!event.tenant.isDemo && (
                   <form action={async () => {
                     "use server";
                     const { activateDemoMode } = await import("@/actions/event");
@@ -403,6 +412,7 @@ export default async function EventDashboardPage({
                       ✨ Validar Todas (Demo)
                     </button>
                   </form>
+                  )}
                   <a
                     href={`/dashboard/${event.id}/resultados`}
                     className="col-span-full sm:col-span-2 lg:col-span-4 bg-sky-600 hover:bg-sky-500 text-white font-bold py-4 px-6 rounded-xl transition-all text-center flex items-center justify-center gap-2 shadow-lg shadow-sky-900/20 mt-2"

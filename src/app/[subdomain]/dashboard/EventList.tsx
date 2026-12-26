@@ -1,4 +1,4 @@
-//src/app/[subdomai]/dashboard/EventList.tsx
+// src/app/[subdomain]/dashboard/EventList.tsx
 
 "use client";
 
@@ -44,6 +44,7 @@ export default function EventList({
         </h2>
 
         <button
+          data-demo-lock="eventos"
           onClick={handleCreate}
           disabled={isPending}
           className="bg-emerald-500 text-white px-6 py-3 rounded-xl font-bold shadow-md hover:bg-emerald-600 transition-all disabled:opacity-50"

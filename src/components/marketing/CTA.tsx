@@ -36,6 +36,12 @@ export default function CTA() {
                 Começar por R${plans[0].price} →
               </a>
               <a
+                href={siteConfig.urls.demo}
+                className="border border-yellow-400/50 hover:border-yellow-400 text-yellow-200 transition-all px-8 py-5 rounded-2xl font-bold"
+              >
+                Testar agora
+              </a>
+              <a
                 href={siteConfig.urls.whatsapp}
                 target="_blank"
                 rel="noopener noreferrer"

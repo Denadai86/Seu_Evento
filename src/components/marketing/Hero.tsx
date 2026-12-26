@@ -41,10 +41,10 @@ export default function Hero() {
           </a>
 
           <a
-            href={siteConfig.urls.howItWorks}
-            className="border border-white/10 hover:border-white/30 px-8 py-4 rounded-xl"
+            href={siteConfig.urls.demo}
+            className="border border-yellow-400/50 hover:border-yellow-400 text-yellow-200 px-8 py-4 rounded-xl font-bold"
           >
-            Ver como funciona
+            Testar agora, sem cadastro
           </a>
 
         </div>

@@ -13,13 +13,14 @@
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 
-export type LoginLimitKind = "identifier" | "ip" | "magic" | "signup" | "cnpj";
+export type LoginLimitKind = "identifier" | "ip" | "magic" | "signup" | "cnpj" | "demo";
 
 const LIMITS: Record<LoginLimitKind, { max: number; windowMs: number; window: `${number} m` }> = {
   identifier: { max: 8, windowMs: 15 * 60_000, window: "15 m" },
   ip: { max: 60, windowMs: 15 * 60_000, window: "15 m" },
   magic: { max: 10, windowMs: 15 * 60_000, window: "15 m" },
     signup: { max: 5, windowMs: 15 * 60_000, window: "15 m" },
+  demo: { max: 8, windowMs: 15 * 60_000, window: "15 m" },
       cnpj: { max: 30, windowMs: 15 * 60_000, window: "15 m" },
 };
 

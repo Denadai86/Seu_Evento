@@ -10,6 +10,8 @@
 //
 // Só vale para cadastros NOVOS: clientes que já existem (ex.: "sjose", "3eventos") não são afetados.
 
+import { DEMO_PREFIX } from "./demo.ts";
+
 export const SUBDOMAIN_MIN = 3;
 export const SUBDOMAIN_MAX = 30;
 
@@ -56,7 +58,8 @@ export function validateSubdomain(raw: unknown): SubdomainCheck {
   if (value.includes("--")) {
     return { ok: false, error: "Não use dois hífens seguidos." };
   }
-  if (RESERVED_SET.has(value)) {
+  // "demo-..." é das demonstrações públicas: um cliente com esse endereço seria tratado como demonstração.
+  if (RESERVED_SET.has(value) || value.startsWith(DEMO_PREFIX)) {
     return { ok: false, error: "Este endereço não está disponível. Escolha outro." };
   }
   return { ok: true, value };

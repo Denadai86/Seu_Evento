@@ -7,6 +7,11 @@ import { auth } from "@/lib/auth";
 import WelcomeGuide from "@/components/manual/WelcomeGuide";
 import { getManualViewer } from "@/lib/manual/viewer";
 import { ROLE_LABEL } from "@/lib/manual/roles";
+import { headers } from "next/headers";
+import { siteConfig } from "@/config/site";
+import { plans } from "@/config/plans";
+import { appOrigin } from "@/lib/demo";
+import DemoShell from "@/components/demo/DemoShell";
 
 interface Props {
   children: React.ReactNode;
@@ -24,7 +29,7 @@ export default async function SubdomainLayout({ children, params }: Props) {
   // 🔍 Puxa os dados reais de licença do inquilino
   const tenant = await prisma.tenant.findUnique({
     where: { subdomain },
-    select: { active: true, expiresAt: true, name: true }
+    select: { id: true, active: true, expiresAt: true, name: true, isDemo: true }
   });
 
   // Se o subdomínio digitado não existir no banco de dados, joga erro 404 graciosamente
@@ -32,6 +37,24 @@ export default async function SubdomainLayout({ children, params }: Props) {
 
   // 🧠 Validação matemática do contrato: hoje passou da data de expiração?
   const isExpired = tenant.expiresAt && new Date() > new Date(tenant.expiresAt);
+
+  const siteUrl = tenant.isDemo ? appOrigin((await headers()).get("host"), siteConfig.rootDomain) : "";
+
+  // Demonstração vencida: convida a testar de novo ou contratar (não é um cliente com licença vencida).
+  if (tenant.isDemo && isExpired) {
+    return (
+      <div className="min-h-screen bg-[#0b0f14] flex items-center justify-center text-center p-6 font-sans">
+        <div className="max-w-md">
+          <h1 className="text-3xl font-black text-white">Sua demonstração terminou</h1>
+          <p className="mt-3 text-slate-300">Ela dura 2 horas. Você pode abrir outra ou levar o Seu Evento para a sua festa.</p>
+          <div className="mt-8 flex flex-col sm:flex-row gap-3">
+            <a href={`${siteUrl}/demo`} className="flex-1 rounded-xl border border-slate-600 px-4 py-3.5 font-bold text-white hover:bg-slate-800">Testar de novo</a>
+            <a href={`${siteUrl}/cadastro`} className="flex-1 rounded-xl bg-orange-500 px-4 py-3.5 font-black text-black hover:bg-orange-400">Quero no meu evento</a>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // 🛑 Se o cliente foi suspenso manualmente OU o contrato expirou de vez
   if (!tenant.active || isExpired) {
@@ -70,6 +93,16 @@ export default async function SubdomainLayout({ children, params }: Props) {
         welcome = { firstName: viewer.firstName, roleLabels: viewer.isAdmin ? [ROLE_LABEL.admin] : viewer.roles.map((r) => ROLE_LABEL[r]) };
       }
     }
+  }
+
+  if (tenant.isDemo && tenant.expiresAt) {
+    const event = await prisma.event.findFirst({ where: { tenantId: tenant.id }, select: { id: true } });
+    return (
+      <>
+        <DemoShell expiresAt={tenant.expiresAt.toISOString()} eventId={event?.id ?? null} salesUrl={`${siteUrl}/cadastro`} priceFrom={plans[0].price} />
+        {children}
+      </>
+    );
   }
 
   // Se a licença estiver 100% regularizada, deixa o cliente passar para as páginas internas

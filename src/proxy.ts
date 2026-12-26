@@ -4,6 +4,8 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { getRootDomain, isLocalHost, toLogin, toSubdomain, to } from "@/lib/middleware/helpers";
 import { isPublicPath } from "@/lib/publicRoutes";
+import { appOrigin, isDemoPathOpen, isDemoSubdomain } from "@/lib/demo";
+import { lockForPath } from "@/lib/demoLocks";
 
 
 export const config = {
@@ -23,13 +25,36 @@ export default auth((req) => {
     hostname === "localhost:3000";
 
   const currentSubdomain = isRootDomain ? null : hostname.split(".")[0];
-  const session = req.auth;
+  const cookieSubdomain = req.auth?.user?.subdomain ?? (req.auth?.user as any)?.tenant?.subdomain;
+  const onDemo = isDemoSubdomain(currentSubdomain);
+
+  // O cookie vale para todos os subdomínios. A sessão de uma DEMONSTRAÇÃO só conta no endereço dela: no site
+  // principal o visitante continua visitante (senão "Quero no meu evento" o jogaria de volta para a demo).
+  const session = isDemoSubdomain(cookieSubdomain) && cookieSubdomain !== currentSubdomain ? null : req.auth;
   const role = session?.user?.role;
-  const userSubdomain = session?.user?.subdomain ?? (session?.user as any)?.tenant?.subdomain;
+  const userSubdomain = session ? cookieSubdomain : undefined;
 
   // ── ROTAS PÚBLICAS (definidas primeiro — usadas em múltiplos checks abaixo) ──
   // A lista fica em src/lib/publicRoutes.ts (com testes).
   const isPublicRoute = isPublicPath(url.pathname);
+
+  // ── 0. DEMONSTRAÇÃO PÚBLICA ──────────────────────────────────────────────
+  if (onDemo && url.pathname !== "/entrar/magico") {
+    // Venceu, foi apagada ou o endereço é de outro visitante: convida a abrir outra, em vez da tela de login.
+    const mine = !!session && userSubdomain === currentSubdomain && !(session as any).error;
+    if (!mine && !isPublicRoute) {
+      return NextResponse.redirect(`${appOrigin(hostname, rootDomain)}/demo?fim=1`);
+    }
+    if (url.pathname === "/" || url.pathname === "/entrar") return to(url, "/live");
+    if (req.method === "GET" && !isDemoPathOpen(url.pathname)) {
+      const next = url.clone();
+      next.pathname = "/live";
+      next.search = "";
+      const lock = lockForPath(url.pathname);
+      if (lock) next.searchParams.set("cadeado", lock);
+      return NextResponse.redirect(next);
+    }
+  }
 
   // ── 1. SESSÃO INVÁLIDA ───────────────────────────────────────────────────
   // ✅ Só bloqueia rotas protegidas — /projector e /cartela são públicos
@@ -60,7 +85,9 @@ export default auth((req) => {
 
   // ── 4. ISOLAMENTO CROSS-TENANT E RBAC ─────────────────────────────────────
   if (session && role !== "SUPER_ADMIN") {
-    if (!isRootDomain && userSubdomain !== currentSubdomain) {
+    // Exceção: entrar numa demonstração pelo link de uso único, mesmo já estando em outra conta (a página avisou).
+    const enteringDemo = onDemo && url.pathname === "/entrar/magico";
+    if (!isRootDomain && userSubdomain !== currentSubdomain && !enteringDemo) {
       if (req.headers.has("next-action") || req.method !== "GET") {
         return new NextResponse("Forbidden: Tentativa de manipulação cross-tenant.", { status: 403 });
       }
