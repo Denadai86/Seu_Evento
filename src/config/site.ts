@@ -31,7 +31,7 @@ type Company = {
 const company: Company = {
   legalName: "Ação Leve DEV",
   cnpj: "69.924.466/0001-80",
-  email: "contato@acaoleve.dev.br",
+  email: "contato@acaoleve.com.br",
   city: "SP-BR",
 };
 
