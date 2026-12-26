@@ -1,14 +1,16 @@
+// src/app/(marketing)/termos/page.tsx
+import { pageMetadata } from "@/lib/seo";
 import Navbar from "@/components/marketing/Navbar";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { siteConfig } from "@/config/site";
 
-// src/app/(marketing)/termos/page.tsx
-export const metadata = {
+export const metadata = pageMetadata({
   title: "Termos de Uso",
   description: "Termos de uso do Seu Evento: planos, garantia de 7 dias, reembolso e responsabilidades.",
-  alternates: { canonical: "/termos" }
-};
+  path: "/termos",
+  siteName: "Seu Evento",
+});
 
 export default function TermosPage() {
   return (

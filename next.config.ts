@@ -6,6 +6,20 @@ const rootDomain = (process.env.NEXT_PUBLIC_ROOT_DOMAIN || "acaoleve.dev.br")
   .replace(/\/$/, "");
 
 const nextConfig: NextConfig = {
+  // UM endereço só para o Google: www.acaoleve.dev.br → acaoleve.dev.br (permanente). Antes os dois abriam o site
+  // inteiro, e o Google via duas cópias. /api fica de fora: webhook (POST) não deve depender de redirecionamento.
+  // ⚠️ Não configure na Vercel o redirecionamento contrário (sem www → www): viraria um laço sem fim.
+  async redirects() {
+    return [
+      {
+        source: "/:path((?!api/).*)",
+        has: [{ type: "host", value: `www.${rootDomain}` }],
+        destination: `https://${rootDomain}/:path`,
+        permanent: true,
+      },
+    ];
+  },
+
   images: {
     remotePatterns: [
       {

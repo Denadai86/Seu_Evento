@@ -8,14 +8,16 @@ import Navbar from "@/components/marketing/Navbar";
 import Footer from "@/components/marketing/Footer";
 import StartDemoButton from "@/components/demo/StartDemoButton";
 import { siteConfig } from "@/config/site";
+import { pageMetadata } from "@/lib/seo";
 import { auth } from "@/lib/auth";
 import { isDemoSubdomain } from "@/lib/demo";
 
-export const metadata: Metadata = {
-  title: "Testar agora",
-  description: "Teste o Seu Evento no navegador, sem cadastro: conduza o sorteio, veja o telão e confira o ganhador.",
-  alternates: { canonical: "/demo" },
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Teste grátis, sem cadastro",
+  description: "Teste o Seu Evento no navegador em 3 minutos: conduza o sorteio, veja o telão, confira o ganhador e abra o relatório dos patrocinadores.",
+  path: "/demo",
+  siteName: siteConfig.name,
+});
 
 const STEPS = [
   ["Conduza o sorteio", "Você entra na mesa do locutor com uma rodada quase no fim. Abra o telão em outra janela e sorteie."],

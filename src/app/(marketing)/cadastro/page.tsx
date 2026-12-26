@@ -3,17 +3,19 @@
 // Contratação online: escolher o plano, preencher os dados e seguir para o pagamento (Mercado Pago).
 
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import Navbar from "@/components/marketing/Navbar";
 import Footer from "@/components/marketing/Footer";
 import { plans } from "@/config/plans";
 import { siteConfig } from "@/config/site";
 import CadastroForm from "./CadastroForm";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Contratar",
   description: "Contrate o Seu Evento online: escolha o plano, pague por Pix ou cartão e receba o acesso.",
-  alternates: { canonical: "/cadastro" },
-};
+  path: "/cadastro",
+  siteName: "Seu Evento",
+});
 
 export default async function CadastroPage({ searchParams }: { searchParams: Promise<{ plano?: string }> }) {
   const { plano } = await searchParams;

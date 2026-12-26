@@ -1,14 +1,16 @@
+// src/app/(marketing)/privacidade/page.tsx
+import { pageMetadata } from "@/lib/seo";
 import Navbar from "@/components/marketing/Navbar";
 import Link from "next/link";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { siteConfig } from "@/config/site";
 
-// src/app/(marketing)/privacidade/page.tsx
-export const metadata = {
+export const metadata = pageMetadata({
   title: "Política de Privacidade",
   description: "Como o Seu Evento trata dados pessoais, cookies e os seus direitos pela LGPD.",
-  alternates: { canonical: "/privacidade" }
-};
+  path: "/privacidade",
+  siteName: "Seu Evento",
+});
 
 export default function PrivacidadePage() {
   return (

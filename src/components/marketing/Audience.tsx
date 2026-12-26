@@ -28,7 +28,7 @@ export default function Audience() {
       icon: "🎪",
       title: "Eventos Especiais",
       description:
-        "Festa junina, arraiá beneficente, rifas de fim de ano. O Seu Evento adapta ao seu formato — quina, cartela cheia, ou as duas rodadas na mesma noite.",
+        "Festa junina, arraiá beneficente, bingo de fim de ano. O Seu Evento adapta ao seu formato — quina, cartela cheia, ou as duas rodadas na mesma noite.",
       highlight: "Múltiplas rodadas num evento",
     },
   ];

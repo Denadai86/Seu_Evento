@@ -26,6 +26,10 @@ const items = [
     a: "Quando alguém grita bingo, o fiscal escaneia ou digita o código da cartela. A conferência acontece no servidor, não no aparelho do fiscal: o sistema verifica se a cartela existe neste evento, se está paga, se os números sorteados fecham o padrão da rodada (quina ou cartela cheia). Se algo não fechar, a cartela é recusada e o motivo aparece na tela.",
   },
   {
+    q: "Posso usar o globo de verdade que já temos?",
+    a: "Pode. Em cada rodada você escolhe: sorteio digital, feito pelo sistema, ou globo manual, em que a pedra sai do globo de vocês e o locutor digita o número. O telão e a conferência da cartela funcionam igual nos dois. Digitou errado? Dá para desfazer, e fica registrado.",
+  },
+  {
     q: "Posso gerar as cartelas e imprimir?",
     a: "Sim. O sistema gera as cartelas com código único e matriz matemática garantidamente diferente para cada uma. Você imprime em A4 (4 cartelas por folha) ou no formato A6 de gráfica. Cada cartela tem um código curto para o voluntário registrar a venda e um QR Code para validar na conferência.",
   },

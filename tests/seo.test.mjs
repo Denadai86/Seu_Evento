@@ -1,3 +1,4 @@
+//tests/seo.test.mjs
 // Testes das regras de indexação do Google. Rodar:  pnpm test
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -43,8 +44,26 @@ test("as páginas públicas do site nunca entram na lista de bloqueio", () => {
   }
 });
 
+test("login: fora do robots.txt, porque quem tira do Google é o noindex da própria página", () => {
+  assert.ok(!PRIVATE_PATHS.includes("/entrar"));
+  assert.match(readFileSync("src/app/entrar/layout.tsx", "utf8"), /index: false/);
+});
+
+test("prévia do link: cada página mostra o PRÓPRIO título e endereço, não os da página inicial", () => {
+  const m = pageMetadata({ title: "Teste", description: "d", path: "/demo", siteName: "Seu Evento" });
+  assert.equal(m.openGraph.url, "/demo");
+  assert.equal(m.alternates.canonical, "/demo");
+  assert.equal(m.openGraph.title, "Teste | Seu Evento");
+  assert.equal(m.twitter.title, m.openGraph.title);
+  for (const page of ["demo", "cadastro", "termos", "privacidade"]) {
+    assert.match(readFileSync(`src/app/(marketing)/${page}/page.tsx`, "utf8"), /metadata.*= pageMetadata\(/, page);
+    assert.ok(existsSync(`src/app/(marketing)/${page}/opengraph-image.tsx`), `${page} ficaria sem imagem na prévia`);
+  }
+});
+
 // ── Título, descrição e dados estruturados ──
-import { buildStructuredData, toJsonLd } from "../src/lib/seo.ts";
+import { existsSync, readFileSync } from "node:fs";
+import { buildStructuredData, pageMetadata, toJsonLd } from "../src/lib/seo.ts";
 import { siteConfig } from "../src/config/site.ts";
 
 test("título e descrição cabem no Google (não são cortados) e dizem o que o site é", () => {
