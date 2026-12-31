@@ -53,7 +53,7 @@ test("a lista de reservados não tem repetidos nem itens inválidos/maiúsculos"
 });
 
 test("toda rota pública e privada do app está reservada (mudou as rotas? revise de propósito)", () => {
-  const routes = ["/", "/entrar", "/termos", "/privacidade", "/projector", "/verify", "/cartela", "/dashboard", "/vendas", "/live", "/gestao", "/admin", "/print", "/api", "/imprimir", "/manual"];
+  const routes = ["/", "/entrar", "/guias", "/termos", "/privacidade", "/projector", "/verify", "/cartela", "/dashboard", "/vendas", "/live", "/gestao", "/admin", "/print", "/api", "/imprimir", "/manual"];
   for (const route of routes.filter((r) => r !== "/")) {
     const first = route.split("/")[1];
     assert.ok(RESERVED_SUBDOMAINS.includes(first), `"${first}" precisa estar em RESERVED_SUBDOMAINS`);

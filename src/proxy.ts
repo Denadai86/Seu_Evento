@@ -15,8 +15,19 @@ export const config = {
 };
 
 export default auth((req) => {
-  const url = req.nextUrl;
   const hostname = req.headers.get("host") || "";
+
+  // ⚠️ Com AUTH_URL/NEXTAUTH_URL definida, o NextAuth troca o endereço de req.nextUrl pelo do site principal, mesmo
+  // quando a visita é num subdomínio. O rewrite lá embaixo ia então para OUTRO endereço, passava de novo por este
+  // proxy como "/cliente/projector" no site principal e caía no login (demonstração e telão sem login).
+  // Por isso o endereço verdadeiro (cabeçalho Host) é devolvido aqui. No localhost o Next já cuida disso.
+  const url = req.nextUrl.clone();
+  if (hostname && !isLocalHost(hostname)) {
+    url.protocol = "https:";
+    url.port = "";
+    url.host = hostname;
+  }
+
   const rootDomain = getRootDomain();
 
   const isRootDomain =

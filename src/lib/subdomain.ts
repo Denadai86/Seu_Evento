@@ -17,7 +17,7 @@ export const SUBDOMAIN_MAX = 30;
 
 export const RESERVED_SUBDOMAINS: readonly string[] = [
   // rotas da aplicação (pastas de src/app e caminhos do proxy)
-  "admin", "api", "entrar", "imprimir", "termos", "privacidade", "cadastro", "dashboard", "vendas", "live",
+  "admin", "api", "entrar", "imprimir", "termos", "privacidade", "cadastro", "guias", "dashboard", "vendas", "live",
   "gestao", "projector", "verify", "cartela", "print", "manual", "sitemap", "robots", "opengraph-image",
   "subdomain", "marketing", "login", "logout", "auth", "signin", "signup", "cadastrar", "obrigado",
   // infraestrutura e e-mail
